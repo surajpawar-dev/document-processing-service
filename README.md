@@ -60,6 +60,7 @@ create in a real AWS account.
 | SQS queue, consumed | `embedding-created` (+ `-dlq`) | Created by the init script | Create it with a dead-letter queue (below). The embedding service writes it |
 | PostgreSQL 16 database | `document_processing` | The `document-processing-db` container on port 5433 | An empty database and a user that owns it (Amazon RDS or Aurora PostgreSQL). Flyway creates the tables on startup |
 | AWS credentials | none | `test` / `test` (LocalStack accepts anything) | An IAM role on the service (ECS task role, EKS IRSA or EC2 instance profile) |
+| Auth service | `rag-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `rag-auth-service` on an internal address. Login is on by default in `prod` |
 
 Give each consumed queue a visibility timeout longer than the longest document's processing
 time (the init script uses 300 seconds).
@@ -78,6 +79,7 @@ time (the init script uses 300 seconds).
 | `DOCUMENT_READY_QUEUE_URL` | optional (LocalStack URL) | **required** | Queue it sends ready documents to |
 | `EMBEDDING_CREATED_QUEUE_URL` | optional (LocalStack URL) | **required** | Queue it reads indexing results from |
 | `AWS_S3_ENDPOINT` / `AWS_SQS_ENDPOINT` | LocalStack URL | **leave empty** | Endpoint overrides, for LocalStack only |
+| `SECURITY_JWT_ISSUER_URI` | not needed | **required** while login is on | The auth service's `AUTH_ISSUER`, for example `https://auth.internal.example.com` |
 
 Queue URLs look like `https://sqs.<region>.amazonaws.com/<account-id>/<queue-name>`. Everything
 else in [Configuration](#configuration) has a working default.
@@ -227,6 +229,28 @@ support. `.env` is git-ignored.
 | `PDF_PASSWORD_PROTECTED_SUPPORTED` | `false` | Password-protected PDFs fail when `false` |
 | `PDF_EXTRACTION_TIMEOUT` | `PT2M` | Time limit for text extraction |
 | `PROCESSING_CORE_POOL_SIZE` / `PROCESSING_MAX_POOL_SIZE` / `PROCESSING_QUEUE_CAPACITY` | `2` / `4` / `100` | Background worker pool |
+| `SECURITY_JWT_ENABLED` | `false` (`true` in `prod`) | Require a token from `rag-auth-service` on every API call. Health and API docs stay open |
+| `SECURITY_JWT_ISSUER_URI` | `http://localhost:8084` | Expected `iss` claim. Must equal `AUTH_ISSUER` on the auth service |
+| `SECURITY_JWT_JWK_SET_URI` | `<issuer>/.well-known/jwks.json` | Where the public keys are, when the issuer address is not reachable from this service (in Docker, `http://auth-service:8080/.well-known/jwks.json`) |
+| `SECURITY_JWT_AUDIENCE` | `rag-platform` | Expected `aud` claim |
+
+## Login
+
+With `SECURITY_JWT_ENABLED=true`, every API call needs `Authorization: Bearer <token>` with a
+token signed by `rag-auth-service`. Calls come from the UI and the embedding service (its own service token). Outgoing calls: None. It only checks tokens.
+
+The service checks the signature against the auth service's public keys (fetched on the first
+request and cached, so startup does not wait for the auth service), the expiry, the issuer and
+the audience. Health checks, metrics and the API docs stay open.
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8084/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@rag.local","password":"admin12345"}' | jq -r .accessToken)
+```
+
+Then add `-H "Authorization: Bearer $TOKEN"` to the requests below. With login off (the local
+default) the requests work as they are.
 
 ## Test it
 
@@ -430,6 +454,7 @@ Examples:
 | `Flyway ... validate failed` | The database has an older or edited schema. Locally, reset it with `docker compose down -v` (this deletes local data) |
 | `404` on `/api/v1/documents/...` | The API has no `/api/v1` prefix. Use `/documents/{id}` |
 | `port is already allocated` from `docker compose up` | Another stack (the parent's, or another service's) already uses 4566 or 5433. Stop it with `docker compose down` in that folder |
+| `401` on every call | Login is on and the token is missing, expired (15 minutes by default) or from another issuer. Sign in again, and check that `SECURITY_JWT_ISSUER_URI` and `SECURITY_JWT_AUDIENCE` match `AUTH_ISSUER` and `AUTH_AUDIENCE` on the auth service |
 
 See how many messages are stuck in a dead-letter queue (run from this folder or the parent folder):
 
@@ -466,6 +491,10 @@ PROCESSING_QUEUE_CAPACITY=500
 - Use a managed PostgreSQL with backups and TLS. Flyway applies migrations on startup.
 - `rag-embedding-service` calls `GET /documents/{id}` and `GET /documents/{id}/chunks`, so keep
   this service reachable from it on an internal address.
+- **Login:** on by default in `prod`. Set `SECURITY_JWT_ISSUER_URI` (and
+  `SECURITY_JWT_JWK_SET_URI` if the issuer address is not reachable from here) to
+  `rag-auth-service`. Turn it off with `SECURITY_JWT_ENABLED=false` only inside a private
+  network.
 
 ## Still to do
 

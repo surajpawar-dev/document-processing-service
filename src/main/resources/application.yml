@@ -67,3 +67,11 @@ app:
   storage:
     document-prefix: ${STORAGE_DOCUMENT_PREFIX:documents}
     temporary-directory: ${STORAGE_TEMPORARY_DIRECTORY:${java.io.tmpdir}}
+
+security:
+  # Login. When enabled, API calls need a token from rag-auth-service.
+  jwt:
+    enabled: ${SECURITY_JWT_ENABLED:false}
+    issuer-uri: ${SECURITY_JWT_ISSUER_URI:http://localhost:8084}
+    jwk-set-uri: ${SECURITY_JWT_JWK_SET_URI:}
+    audience: ${SECURITY_JWT_AUDIENCE:rag-platform}

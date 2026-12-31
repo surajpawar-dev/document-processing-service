@@ -25,3 +25,8 @@ app:
       embedding-created-queue-url: ${EMBEDDING_CREATED_QUEUE_URL}
   events:
     publisher: ${DOCUMENT_EVENT_PUBLISHER:sqs}
+
+security:
+  jwt:
+    enabled: ${SECURITY_JWT_ENABLED:true}
+    issuer-uri: ${SECURITY_JWT_ISSUER_URI}
