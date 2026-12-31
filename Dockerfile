@@ -9,6 +9,11 @@ RUN ./mvnw -B -DskipTests -Dmaven.wagon.http.retryHandler.count=5 package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
+# Tesseract reads scanned PDF pages. Add more language packs, such as tesseract-ocr-hin,
+# and list them in OCR_LANGUAGE to read other languages.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system app && useradd --system --gid app app
 COPY --from=build /workspace/target/rag-document-processing-service-0.0.1-SNAPSHOT.jar /app/app.jar
 USER app

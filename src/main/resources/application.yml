@@ -110,6 +110,14 @@ app:
     max-chunk-size: ${CHUNKING_MAX_SIZE:1000}
     overlap-size: ${CHUNKING_OVERLAP_SIZE:200}
     min-chunk-size: ${CHUNKING_MIN_SIZE:200}
+  ocr:
+    enabled: ${OCR_ENABLED:true}
+    command: ${OCR_COMMAND:tesseract}
+    language: ${OCR_LANGUAGE:eng}
+    dpi: ${OCR_DPI:300}
+    min-page-characters: ${OCR_MIN_PAGE_CHARACTERS:20}
+    max-pages: ${OCR_MAX_PAGES:100}
+    page-timeout: ${OCR_PAGE_TIMEOUT:PT1M}
   pdf:
     max-file-size-bytes: ${PDF_MAX_FILE_SIZE_BYTES:52428800}
     password-protected-supported: ${PDF_PASSWORD_PROTECTED_SUPPORTED:false}

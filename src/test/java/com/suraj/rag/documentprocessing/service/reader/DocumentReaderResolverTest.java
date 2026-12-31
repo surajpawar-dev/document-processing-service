@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test;
 
 class DocumentReaderResolverTest {
 
-    private final PdfBoxDocumentReader pdf = new PdfBoxDocumentReader();
+    private final PdfBoxDocumentReader pdf =
+            new PdfBoxDocumentReader(PdfBoxDocumentReaderTest.ocr(false, null));
     private final PlainTextDocumentReader text = new PlainTextDocumentReader();
     private final DocumentReaderResolver resolver =
             new DocumentReaderResolver(
@@ -37,7 +38,9 @@ class DocumentReaderResolverTest {
 
     @Test
     void twoReadersForOneFormatIsAMistake() {
-        var readers = List.<DocumentReader>of(pdf, new PdfBoxDocumentReader());
+        var readers =
+                List.<DocumentReader>of(
+                        pdf, new PdfBoxDocumentReader(PdfBoxDocumentReaderTest.ocr(false, null)));
 
         assertThatThrownBy(() -> new DocumentReaderResolver(readers))
                 .isInstanceOf(IllegalStateException.class);

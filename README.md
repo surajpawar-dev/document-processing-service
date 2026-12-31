@@ -18,6 +18,11 @@ The reader is picked from the file's extension:
 | Markdown | `.md`, `.markdown` | UTF-8, kept as written |
 | HTML | `.html`, `.htm` | The visible text (jsoup), with scripts and styles removed and a new line for each block |
 
+Scanned PDFs work too. A PDF page with less than `OCR_MIN_PAGE_CHARACTERS` characters of text is
+rendered as an image and read with Tesseract OCR. If OCR fails on a page, for example because
+Tesseract is not installed, the rest of that document is read without OCR and a warning is logged.
+The number of pages read with OCR is saved in the document's `ocrPages` metadata.
+
 PDFs are read page by page, and each chunk records the page it starts on (`pageNumber`). The page
 travels with the chunk to the search index, so the answer's sources can say "Page 4". Other formats
 have no pages, so their chunks have no page number.
@@ -246,6 +251,13 @@ support. `.env` is git-ignored.
 | `SQS_VISIBILITY_TIMEOUT_SECONDS` | `120` | How long a received message stays hidden while it is processed |
 | `CHUNKING_STRATEGY` | `RECURSIVE` | `RECURSIVE`, `SENTENCE` or `FIXED` |
 | `CHUNKING_MAX_SIZE` / `CHUNKING_OVERLAP_SIZE` / `CHUNKING_MIN_SIZE` | `1000` / `200` / `200` | Chunk size and overlap, in characters |
+| `OCR_ENABLED` | `true` | Read PDF pages that have little or no text, such as scanned pages, with Tesseract |
+| `OCR_COMMAND` | `tesseract` | The Tesseract program. The Docker image includes it; for a local run install it (`sudo apt install tesseract-ocr` or `brew install tesseract`) |
+| `OCR_LANGUAGE` | `eng` | Tesseract languages, such as `eng+hin`. Each needs its language pack installed |
+| `OCR_DPI` | `300` | Resolution pages are rendered at before OCR |
+| `OCR_MIN_PAGE_CHARACTERS` | `20` | A page with less text than this is read with OCR |
+| `OCR_MAX_PAGES` | `100` | Most pages of one document read with OCR |
+| `OCR_PAGE_TIMEOUT` | `PT1M` | Time limit for one page |
 | `PDF_MAX_FILE_SIZE_BYTES` | `52428800` (50 MB) | Largest PDF it will process |
 | `PDF_PASSWORD_PROTECTED_SUPPORTED` | `false` | Password-protected PDFs fail when `false` |
 | `PDF_EXTRACTION_TIMEOUT` | `PT2M` | Time limit for text extraction |

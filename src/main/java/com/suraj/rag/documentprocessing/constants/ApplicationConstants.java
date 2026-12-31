@@ -35,6 +35,7 @@ public final class ApplicationConstants {
 
     public static final String METADATA_PAGE_COUNT = "pageCount";
     public static final String METADATA_FORMAT = "format";
+    public static final String METADATA_OCR_PAGES = "ocrPages";
     public static final String METADATA_TITLE = "title";
 
     public static final String UNSUPPORTED_DOCUMENT_TYPE =
