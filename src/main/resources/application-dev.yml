@@ -1,8 +1,5 @@
+# The dev environment: the cloud profile, then rag-document-processing-service.yml from the dev/ folder of
+# the settings bucket (CONFIG_BUCKET). Values in that file win.
 spring:
-  jpa:
-    hibernate:
-      ddl-auto: validate
-
-logging:
-  level:
-    com.suraj.rag.documentprocessing: INFO
+  config:
+    import: "optional:aws-s3:${CONFIG_BUCKET:rag-platform-config}/dev/rag-document-processing-service.yml"

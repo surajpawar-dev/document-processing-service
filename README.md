@@ -52,7 +52,7 @@ above (LocalStack locally).
 Everything this service needs from outside, where it comes from on your machine, and what to
 create in a real AWS account.
 
-| Resource | Default name | Locally | In AWS (dev, staging, prod) |
+| Resource | Default name | Locally | In AWS (dev, sit, uat, prod) |
 | --- | --- | --- | --- |
 | S3 bucket (read only) | `documents` | Created by LocalStack's init script | The bucket the upload service writes to. This service only reads from it |
 | SQS queue, consumed | `document-uploaded` (+ `-dlq`) | Created by the init script | Created with the upload service. This service reads it |
@@ -60,7 +60,7 @@ create in a real AWS account.
 | SQS queue, consumed | `embedding-created` (+ `-dlq`) | Created by the init script | Create it with a dead-letter queue (below). The embedding service writes it |
 | PostgreSQL 16 database | `document_processing` | The `document-processing-db` container on port 5433 | An empty database and a user that owns it (Amazon RDS or Aurora PostgreSQL). Flyway creates the tables on startup |
 | AWS credentials | none | `test` / `test` (LocalStack accepts anything) | An IAM role on the service (ECS task role, EKS IRSA or EC2 instance profile) |
-| Auth service | `rag-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `rag-auth-service` on an internal address. Login is on by default in `prod` |
+| Auth service | `rag-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `rag-auth-service` on an internal address. Login is on by default in dev, sit, uat and prod |
 
 Give each consumed queue a visibility timeout longer than the longest document's processing
 time (the init script uses 300 seconds).
@@ -69,7 +69,7 @@ time (the init script uses 300 seconds).
 
 | Variable | Locally | In AWS | Meaning |
 | --- | --- | --- | --- |
-| `SPRING_PROFILES_ACTIVE` | optional (`local`) | **required**: `prod` | Picks the settings profile |
+| `SPRING_PROFILES_ACTIVE` | optional (`local`) | **required**: `dev`, `sit`, `uat` or `prod` | Picks the settings profile |
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | **required**: `test` / `test` | not set (the IAM role is used) | AWS credentials |
 | `AWS_REGION` | optional (`us-east-1`) | **required** | Region of the bucket and queues |
 | `AWS_S3_BUCKET` | optional (`documents`) | **required** | Same bucket as the upload service |
@@ -196,7 +196,7 @@ Hibernate only validates it.
 ## Configuration
 
 Settings live in `src/main/resources/application.yml`, with overrides in `application-local.yml`,
-`application-dev.yml` and `application-prod.yml`. Every setting can be overridden with an
+`application-local.yml`, `application-cloud.yml` (shared by dev, sit, uat and prod) and one small file per environment. Every setting can be overridden with an
 environment variable.
 
 Copy `.env.example` to `.env` to keep your own values. Spring Boot does not read `.env` by itself,
@@ -205,7 +205,7 @@ support. `.env` is git-ignored.
 
 | Variable | Default (`local` profile) | Purpose |
 | --- | --- | --- |
-| `SPRING_PROFILES_ACTIVE` | `local` | `local`, `dev` or `prod` |
+| `SPRING_PROFILES_ACTIVE` | `local` | `local`, `dev`, `sit`, `uat` or `prod` |
 | `SERVER_PORT` | `8081` | HTTP port (the container uses 8080) |
 | `DATABASE_URL` | `jdbc:postgresql://localhost:5433/document_processing?options=-c%20TimeZone=UTC` | JDBC URL |
 | `DATABASE_USERNAME` / `DATABASE_PASSWORD` | `document_processing` / `document_processing` | Database login |
@@ -229,7 +229,7 @@ support. `.env` is git-ignored.
 | `PDF_PASSWORD_PROTECTED_SUPPORTED` | `false` | Password-protected PDFs fail when `false` |
 | `PDF_EXTRACTION_TIMEOUT` | `PT2M` | Time limit for text extraction |
 | `PROCESSING_CORE_POOL_SIZE` / `PROCESSING_MAX_POOL_SIZE` / `PROCESSING_QUEUE_CAPACITY` | `2` / `4` / `100` | Background worker pool |
-| `SECURITY_JWT_ENABLED` | `false` (`true` in `prod`) | Require a token from `rag-auth-service` on every API call. Health and API docs stay open |
+| `SECURITY_JWT_ENABLED` | `false` (`true` in dev, sit, uat and prod) | Require a token from `rag-auth-service` on every API call. Health and API docs stay open |
 | `SECURITY_JWT_ISSUER_URI` | `http://localhost:8084` | Expected `iss` claim. Must equal `AUTH_ISSUER` on the auth service |
 | `SECURITY_JWT_JWK_SET_URI` | `<issuer>/.well-known/jwks.json` | Where the public keys are, when the issuer address is not reachable from this service (in Docker, `http://auth-service:8080/.well-known/jwks.json`) |
 | `SECURITY_JWT_AUDIENCE` | `rag-platform` | Expected `aud` claim |
@@ -481,10 +481,10 @@ docker compose exec localstack awslocal sqs get-queue-attributes \
 
 ## Higher environments
 
-Run with `SPRING_PROFILES_ACTIVE=prod`. The `prod` profile has no local defaults.
+Run with `SPRING_PROFILES_ACTIVE` set to `dev`, `sit`, `uat` or `prod`. Each starts from the `cloud` profile, which has no local defaults, and then reads its settings file from S3 (see `config/s3` in the platform repo). The `cloud` profile has no local defaults.
 
 ```text
-SPRING_PROFILES_ACTIVE=prod
+SPRING_PROFILES_ACTIVE=prod   # or dev, sit, uat
 DATABASE_URL=jdbc:postgresql://document-processing-db.prod.internal:5432/document_processing?options=-c%20TimeZone=UTC
 DATABASE_USERNAME=<from a secret>
 DATABASE_PASSWORD=<from a secret>
@@ -506,7 +506,7 @@ PROCESSING_QUEUE_CAPACITY=500
 - Use a managed PostgreSQL with backups and TLS. Flyway applies migrations on startup.
 - `rag-embedding-service` calls `GET /documents/{id}` and `GET /documents/{id}/chunks`, so keep
   this service reachable from it on an internal address.
-- **Login:** on by default in `prod`. Set `SECURITY_JWT_ISSUER_URI` (and
+- **Login:** on by default in dev, sit, uat and prod. Set `SECURITY_JWT_ISSUER_URI` (and
   `SECURITY_JWT_JWK_SET_URI` if the issuer address is not reachable from here) to
   `rag-auth-service`. Turn it off with `SECURITY_JWT_ENABLED=false` only inside a private
   network.
