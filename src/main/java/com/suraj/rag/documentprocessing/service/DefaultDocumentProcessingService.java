@@ -22,6 +22,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class DefaultDocumentProcessingService implements DocumentProcessingService {
 
+    /** Matches the size of the failure_reason and history message columns. */
+    private static final int MAX_REASON_LENGTH = 2048;
+
     private static final Logger log =
             LoggerFactory.getLogger(DefaultDocumentProcessingService.class);
 
@@ -107,5 +110,31 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
         storageService.updateStatus(
                 documentId, DocumentProcessingStatus.INDEXED, ApplicationConstants.STATUS_INDEXED);
         log.info("Document indexed documentId={}", documentId);
+    }
+
+    @Override
+    public void markEmbeddingFailed(UUID documentId, String reason) {
+        var document = storageService.findDocument(documentId);
+        if (document.isEmpty()) {
+            log.warn("Embedding failure for unknown document ignored documentId={}", documentId);
+            return;
+        }
+        var status = document.get().getProcessingStatus();
+        if (status != DocumentProcessingStatus.READY) {
+            log.info(
+                    "Embedding failure ignored because document is not READY documentId={} status={}",
+                    documentId,
+                    status);
+            return;
+        }
+        var message = ApplicationConstants.STATUS_EMBEDDING_FAILED;
+        if (reason != null && !reason.isBlank()) {
+            message = message + ": " + reason;
+        }
+        if (message.length() > MAX_REASON_LENGTH) {
+            message = message.substring(0, MAX_REASON_LENGTH);
+        }
+        storageService.updateStatus(documentId, DocumentProcessingStatus.FAILED, message);
+        log.warn("Document embedding failed documentId={} reason={}", documentId, reason);
     }
 }

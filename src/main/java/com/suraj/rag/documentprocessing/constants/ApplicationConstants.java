@@ -19,6 +19,7 @@ public final class ApplicationConstants {
     public static final String STATUS_READY = "Document is ready for downstream consumption";
     public static final String STATUS_INDEXED = "Document embeddings are indexed and searchable";
     public static final String STATUS_FAILED = "Document processing failed";
+    public static final String STATUS_EMBEDDING_FAILED = "Embedding failed";
 
     public static final int DEFAULT_CHUNK_PAGE_SIZE = 50;
     public static final int MAX_CHUNK_PAGE_SIZE = 200;

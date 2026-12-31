@@ -24,7 +24,7 @@ The service listens on two queues and sends to one:
 | --- | --- | --- |
 | `document-uploaded` | consumes | A PDF is in S3 and needs processing |
 | `document-ready` | publishes | Chunks are stored and can be embedded |
-| `embedding-created` | consumes | The embedding service stored the vectors, so the document becomes `INDEXED` |
+| `embedding-created` | consumes | The embedding service stored the vectors, so the document becomes `INDEXED`. A `FAILED` event (embedding gave up after its retries) marks the document `FAILED` with the reason; reprocess it to try again |
 
 A message that fails is left on its queue and retried after the visibility timeout. After 5
 failed receives SQS moves it to the queue's dead-letter queue (`<name>-dlq`). A message that

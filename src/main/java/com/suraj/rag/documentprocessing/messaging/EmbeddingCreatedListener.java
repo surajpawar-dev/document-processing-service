@@ -11,12 +11,16 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.sqs.SqsClient;
 
-/** Marks documents INDEXED when the embedding service reports their vectors are stored. */
+/**
+ * Applies the embedding service's result to the document: INDEXED when its vectors are stored,
+ * FAILED when the embedding service gave up after its last retry.
+ */
 @Component
 @ConditionalOnProperty(prefix = "app.aws.sqs", name = "listener-enabled", havingValue = "true")
 public class EmbeddingCreatedListener extends AbstractSqsPoller<EmbeddingCreatedEvent> {
 
     private static final Set<String> SUCCESS_STATUSES = Set.of("READY", "COMPLETED");
+    private static final String FAILED_STATUS = "FAILED";
 
     private final DocumentProcessingService documentProcessingService;
 
@@ -41,10 +45,14 @@ public class EmbeddingCreatedListener extends AbstractSqsPoller<EmbeddingCreated
 
     @Override
     protected void handle(EmbeddingCreatedEvent event) {
-        if (event.documentId() != null
-                && event.status() != null
-                && SUCCESS_STATUSES.contains(event.status().toUpperCase(Locale.ROOT))) {
+        if (event.documentId() == null || event.status() == null) {
+            return;
+        }
+        var status = event.status().toUpperCase(Locale.ROOT);
+        if (SUCCESS_STATUSES.contains(status)) {
             documentProcessingService.markIndexed(event.documentId());
+        } else if (FAILED_STATUS.equals(status)) {
+            documentProcessingService.markEmbeddingFailed(event.documentId(), event.errorMessage());
         }
     }
 }

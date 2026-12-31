@@ -22,4 +22,10 @@ public interface DocumentProcessingService {
 
     /** Marks a READY document as INDEXED once its embeddings are stored. */
     void markIndexed(UUID documentId);
+
+    /**
+     * Marks a READY document as FAILED when the embedding service gave up on it, so it does not
+     * stay READY forever. Reprocessing the document starts the pipeline again.
+     */
+    void markEmbeddingFailed(UUID documentId, String reason);
 }

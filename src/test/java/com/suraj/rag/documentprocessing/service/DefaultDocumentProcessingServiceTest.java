@@ -96,6 +96,32 @@ class DefaultDocumentProcessingServiceTest {
         verify(storageService, never()).updateStatus(any(), any(), any());
     }
 
+    @Test
+    void marksReadyDocumentFailedWhenEmbeddingGivesUp() {
+        var documentId = UUID.randomUUID();
+        when(storageService.findDocument(documentId))
+                .thenReturn(Optional.of(document(documentId, DocumentProcessingStatus.READY)));
+
+        service.markEmbeddingFailed(documentId, "Ollama unreachable");
+
+        verify(storageService)
+                .updateStatus(
+                        documentId,
+                        DocumentProcessingStatus.FAILED,
+                        "Embedding failed: Ollama unreachable");
+    }
+
+    @Test
+    void ignoresEmbeddingFailureForDocumentThatIsNotReady() {
+        var documentId = UUID.randomUUID();
+        when(storageService.findDocument(documentId))
+                .thenReturn(Optional.of(document(documentId, DocumentProcessingStatus.INDEXED)));
+
+        service.markEmbeddingFailed(documentId, "late failure");
+
+        verify(storageService, never()).updateStatus(any(), any(), any());
+    }
+
     private ProcessDocumentRequest request(UUID documentId) {
         return new ProcessDocumentRequest(
                 "contract.pdf", "documents", "uploads/contract.pdf", CHECKSUM, "en", documentId);
