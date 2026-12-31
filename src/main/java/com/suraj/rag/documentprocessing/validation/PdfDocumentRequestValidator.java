@@ -12,7 +12,11 @@ public class PdfDocumentRequestValidator {
     private static final Pattern SHA_256_PATTERN = Pattern.compile("^[a-fA-F0-9]{64}$");
     private static final Pattern S3_BUCKET_PATTERN =
             Pattern.compile("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$");
+    private static final Pattern IP_ADDRESS_PATTERN =
+            Pattern.compile("^\\d+\\.\\d+\\.\\d+\\.\\d+$");
     private static final String PDF_EXTENSION = ".pdf";
+    private static final String PARENT_PATH = "..";
+    private static final String ROOT_PATH = "/";
 
     public void validate(ProcessDocumentRequest request) {
         if (request == null) {
@@ -25,11 +29,13 @@ public class PdfDocumentRequestValidator {
             throw new ValidationException("Checksum must be a SHA-256 hex digest");
         }
         if (!S3_BUCKET_PATTERN.matcher(StringUtils.defaultString(request.s3Bucket())).matches()
-                || request.s3Bucket().contains("..")
-                || request.s3Bucket().matches("^\\d+\\.\\d+\\.\\d+\\.\\d+$")) {
+                || request.s3Bucket().contains(PARENT_PATH)
+                || IP_ADDRESS_PATTERN.matcher(request.s3Bucket()).matches()) {
             throw new ValidationException("S3 bucket name is invalid");
         }
-        if (StringUtils.startsWith(request.s3Key(), "/") || request.s3Key().contains("..")) {
+        if (StringUtils.isBlank(request.s3Key())
+                || request.s3Key().startsWith(ROOT_PATH)
+                || request.s3Key().contains(PARENT_PATH)) {
             throw new ValidationException("S3 object key is invalid");
         }
     }

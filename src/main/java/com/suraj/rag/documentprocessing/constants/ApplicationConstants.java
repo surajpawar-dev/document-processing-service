@@ -2,12 +2,12 @@ package com.suraj.rag.documentprocessing.constants;
 
 public final class ApplicationConstants {
 
-    public static final String API_BASE_PATH = "/documents";
-    public static final String PROCESS_PATH = "/process";
-    public static final String DOCUMENT_ID_PATH = "/{id}";
-    public static final String STATUS_PATH = "/{id}/status";
-    public static final String CHUNKS_PATH = "/{id}/chunks";
-    public static final String REPROCESS_PATH = "/{id}/reprocess";
+    public static final String DOCUMENTS = "/documents";
+    public static final String PROCESS = "/process";
+    public static final String DOCUMENT_BY_ID = "/{id}";
+    public static final String DOCUMENT_STATUS = "/{id}/status";
+    public static final String DOCUMENT_CHUNKS = "/{id}/chunks";
+    public static final String DOCUMENT_REPROCESS = "/{id}/reprocess";
 
     public static final String PDF_CONTENT_TYPE = "application/pdf";
 
@@ -24,6 +24,17 @@ public final class ApplicationConstants {
     public static final int DEFAULT_CHUNK_PAGE_SIZE = 50;
     public static final int MAX_CHUNK_PAGE_SIZE = 200;
     public static final String CHUNK_ORDER_FIELD = "chunkOrder";
+
+    public static final String METADATA_PAGE_COUNT = "pageCount";
+
+    public static final String ACTUATOR_HEALTH = "/actuator/health/**";
+    public static final String ACTUATOR_INFO = "/actuator/info";
+    public static final String ACTUATOR_PROMETHEUS = "/actuator/prometheus";
+    public static final String OPENAPI = "/v3/api-docs/**";
+    public static final String SWAGGER_UI = "/swagger-ui/**";
+    public static final String SWAGGER_HTML = "/swagger-ui.html";
+    public static final String ERROR = "/error";
+    public static final String ACTUATOR_HEALTH_ROOT = "/actuator/health";
 
     private ApplicationConstants() {}
 }

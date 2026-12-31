@@ -1,8 +1,10 @@
 package com.suraj.rag.documentprocessing.exception;
 
-public class ValidationException extends DocumentProcessingException {
+import com.suraj.rag.documentprocessing.platform.error.ApplicationException;
+
+public class ValidationException extends ApplicationException {
 
     public ValidationException(String message) {
-        super(message);
+        super(ErrorCode.INVALID_REQUEST, message);
     }
 }

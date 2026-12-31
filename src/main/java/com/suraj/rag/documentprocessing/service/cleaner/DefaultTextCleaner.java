@@ -12,7 +12,8 @@ public class DefaultTextCleaner implements TextCleaner {
     private static final Pattern WINDOWS_LINE_ENDING = Pattern.compile("\\r\\n?");
     private static final Pattern FORM_FEED = Pattern.compile("\\f");
     private static final Pattern HORIZONTAL_WHITESPACE = Pattern.compile("[\\t\\x0B ]+");
-    private static final Pattern LINE_PADDING = Pattern.compile("(?m)^ +| +$");
+    private static final Pattern LEADING_SPACES = Pattern.compile("(?m)^ ++");
+    private static final Pattern TRAILING_SPACES = Pattern.compile("(?m) ++$");
     private static final Pattern EXCESSIVE_BLANK_LINES = Pattern.compile("\\n{3,}");
     private static final Pattern STANDALONE_PAGE_NUMBER =
             Pattern.compile("(?m)^\\s*(?:page\\s*)?\\d+\\s*$", Pattern.CASE_INSENSITIVE);
@@ -25,7 +26,8 @@ public class DefaultTextCleaner implements TextCleaner {
             normalized = FORM_FEED.matcher(normalized).replaceAll("\n\n");
             normalized = HORIZONTAL_WHITESPACE.matcher(normalized).replaceAll(" ");
             normalized = STANDALONE_PAGE_NUMBER.matcher(normalized).replaceAll("");
-            normalized = LINE_PADDING.matcher(normalized).replaceAll("");
+            normalized = LEADING_SPACES.matcher(normalized).replaceAll("");
+            normalized = TRAILING_SPACES.matcher(normalized).replaceAll("");
             normalized = EXCESSIVE_BLANK_LINES.matcher(normalized).replaceAll("\n\n").trim();
 
             var metadata = new LinkedHashMap<>(document.metadata());

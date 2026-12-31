@@ -10,8 +10,22 @@ spring:
   task:
     scheduling:
       pool:
-        # One thread per SQS poller (document-uploaded and embedding-created).
-        size: 2
+        # Two SQS pollers, the outbox relay and its nightly clean-up.
+        size: ${SCHEDULING_POOL_SIZE:4}
+    execution:
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:us-east-1}
+      s3:
+        # This service builds its own S3 client from app.aws; the starter is only used to load
+        # configuration from S3 in the dev, sit, uat and prod profiles.
+        enabled: false
   jpa:
     open-in-view: false
     hibernate:
@@ -22,15 +36,22 @@ spring:
         jdbc:
           time_zone: UTC
 
+server:
+  shutdown: graceful
+
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+      show-details: when-authorized
+  health:
+    circuitbreakers:
+      enabled: true
 
 app:
   events:
@@ -40,6 +61,8 @@ app:
     max-pool-size: ${PROCESSING_MAX_POOL_SIZE:4}
     queue-capacity: ${PROCESSING_QUEUE_CAPACITY:100}
     thread-name-prefix: ${PROCESSING_THREAD_NAME_PREFIX:document-processing-}
+    keep-alive: ${PROCESSING_KEEP_ALIVE:60s}
+    await-termination: ${PROCESSING_AWAIT_TERMINATION:30s}
   aws:
     region: ${AWS_REGION:us-east-1}
     s3:
@@ -75,3 +98,62 @@ security:
     issuer-uri: ${SECURITY_JWT_ISSUER_URI:http://localhost:8084}
     jwk-set-uri: ${SECURITY_JWT_JWK_SET_URI:}
     audience: ${SECURITY_JWT_AUDIENCE:rag-platform}
+
+outbox:
+  enabled: ${OUTBOX_ENABLED:true}
+  poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:1000}
+  batch-size: ${OUTBOX_BATCH_SIZE:50}
+  max-attempts: ${OUTBOX_MAX_ATTEMPTS:10}
+  retry-delay: ${OUTBOX_RETRY_DELAY:5s}
+  max-retry-delay: ${OUTBOX_MAX_RETRY_DELAY:10m}
+  retention: ${OUTBOX_RETENTION:7d}
+  cleanup-cron: ${OUTBOX_CLEANUP_CRON:0 30 3 * * *}
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 50
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+    instances:
+      s3:
+        record-exceptions:
+          - software.amazon.awssdk.core.exception.SdkClientException
+          - software.amazon.awssdk.awscore.exception.AwsServiceException
+        ignore-exceptions:
+          - software.amazon.awssdk.services.s3.model.NoSuchKeyException
+          - software.amazon.awssdk.services.s3.model.NoSuchBucketException
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 1s
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        exponential-max-wait-duration: 10s
+    instances:
+      s3:
+        retry-exceptions:
+          - software.amazon.awssdk.core.exception.SdkClientException
+      sqs:
+        retry-exceptions:
+          - com.suraj.rag.documentprocessing.exception.EventPublishException
+        ignore-exceptions:
+          - com.fasterxml.jackson.core.JsonProcessingException
+
+platform:
+  logging:
+    aspect-enabled: ${PLATFORM_LOGGING_ASPECT_ENABLED:true}
+    slow-threshold: ${PLATFORM_LOGGING_SLOW_THRESHOLD:1s}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  api:
+    title: Document processing service API
+    description: Reads uploaded PDFs, cleans and splits their text, and serves the chunks.
+    version: v1

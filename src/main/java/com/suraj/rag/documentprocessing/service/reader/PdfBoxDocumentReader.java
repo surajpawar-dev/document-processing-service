@@ -1,5 +1,6 @@
 package com.suraj.rag.documentprocessing.service.reader;
 
+import com.suraj.rag.documentprocessing.constants.ApplicationConstants;
 import com.suraj.rag.documentprocessing.exception.DocumentReadException;
 import java.io.InputStream;
 import java.util.List;
@@ -20,14 +21,15 @@ public class PdfBoxDocumentReader implements DocumentReader {
     @Override
     public ReadDocument read(InputStream inputStream, DocumentReadContext context) {
         try (var document = Loader.loadPDF(inputStream.readAllBytes())) {
-            log.info(
-                    "Extracting PDF text sourceBucket={} sourceKey={}",
-                    context.sourceBucket(),
-                    context.sourceKey());
+            String sourceBucket = context.sourceBucket();
+            String sourceKey = context.sourceKey();
+            log.info("Extracting PDF text sourceBucket={} sourceKey={}", sourceBucket, sourceKey);
             var stripper = new PDFTextStripper();
             var text = stripper.getText(document);
             return new ReadDocument(
-                    text, List.of(), Map.of("pageCount", document.getNumberOfPages()));
+                    text,
+                    List.of(),
+                    Map.of(ApplicationConstants.METADATA_PAGE_COUNT, document.getNumberOfPages()));
         } catch (Exception ex) {
             throw new DocumentReadException("Unable to extract text from PDF", ex);
         }

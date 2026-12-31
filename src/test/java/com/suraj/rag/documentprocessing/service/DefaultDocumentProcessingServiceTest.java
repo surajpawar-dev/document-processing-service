@@ -44,7 +44,7 @@ class DefaultDocumentProcessingServiceTest {
         var response = service.process(request);
 
         assertThat(response.id()).isEqualTo(documentId);
-        verify(worker).processAsync(eq(documentId), eq(request));
+        verify(worker).processAsync(documentId, request);
     }
 
     @Test

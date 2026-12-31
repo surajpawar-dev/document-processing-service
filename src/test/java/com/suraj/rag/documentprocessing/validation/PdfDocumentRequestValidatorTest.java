@@ -1,11 +1,14 @@
 package com.suraj.rag.documentprocessing.validation;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
 import com.suraj.rag.documentprocessing.exception.ValidationException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class PdfDocumentRequestValidatorTest {
 
@@ -63,5 +66,32 @@ class PdfDocumentRequestValidatorTest {
                         "en");
 
         assertThrows(ValidationException.class, () -> validator.validate(request));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Bad_Bucket", "my..bucket", "192.168.10.1", "ab", "-start"})
+    void rejectsInvalidBuckets(String bucket) {
+        var request =
+                new ProcessDocumentRequest(
+                        "a.pdf", bucket, "documents/a.pdf", "a".repeat(64), "en");
+
+        assertThatThrownBy(() -> validator.validate(request))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("S3 bucket name is invalid");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/root.pdf", "a/../b.pdf", " "})
+    void rejectsInvalidKeys(String key) {
+        var request = new ProcessDocumentRequest("a.pdf", "documents", key, "a".repeat(64), "en");
+
+        assertThatThrownBy(() -> validator.validate(request))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("S3 object key is invalid");
+    }
+
+    @Test
+    void rejectsAMissingRequest() {
+        assertThatThrownBy(() -> validator.validate(null)).isInstanceOf(ValidationException.class);
     }
 }

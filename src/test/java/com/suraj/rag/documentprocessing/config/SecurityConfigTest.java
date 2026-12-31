@@ -1,14 +1,20 @@
 package com.suraj.rag.documentprocessing.config;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.suraj.rag.documentprocessing.controller.DocumentController;
 import com.suraj.rag.documentprocessing.dto.PagedResponse;
+import com.suraj.rag.documentprocessing.platform.config.PlatformWebConfig;
+import com.suraj.rag.documentprocessing.platform.security.ProblemSecurityHandlers;
 import com.suraj.rag.documentprocessing.properties.JwtSecurityProperties;
 import com.suraj.rag.documentprocessing.service.DocumentProcessingService;
 import java.util.List;
@@ -17,30 +23,37 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(DocumentController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, ProblemSecurityHandlers.class, PlatformWebConfig.class})
 @EnableConfigurationProperties(JwtSecurityProperties.class)
 @TestPropertySource(
-        properties = {"security.jwt.enabled=true", "security.jwt.issuer-uri=http://auth.test"})
+        properties = {
+            "security.jwt.enabled=true",
+            "security.jwt.issuer-uri=http://auth.test",
+            "platform.cors.allowed-origins=http://ui.test"
+        })
 class SecurityConfigTest {
 
     @Autowired private MockMvc mvc;
 
-    @MockBean private DocumentProcessingService service;
+    @MockitoBean private DocumentProcessingService service;
 
     /** The application class turns on JPA auditing, which a web-only test has no model for. */
-    @MockBean private JpaMetamodelMappingContext jpaMappingContext;
+    @MockitoBean private JpaMetamodelMappingContext jpaMappingContext;
 
     @Test
-    void chunksNeedAToken() throws Exception {
+    void chunksNeedATokenAndTheRefusalIsAProblem() throws Exception {
         mvc.perform(get("/documents/{id}/chunks", UUID.randomUUID()))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, containsString("problem")))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
     @Test
@@ -52,5 +65,20 @@ class SecurityConfigTest {
                         get("/documents/{id}/chunks", id)
                                 .with(jwt().jwt(token -> token.subject("embedding-service"))))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void theUiOriginIsAllowedAndOthersAreNot() throws Exception {
+        mvc.perform(
+                        options("/documents/{id}", UUID.randomUUID())
+                                .header(HttpHeaders.ORIGIN, "http://ui.test")
+                                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(
+                        header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://ui.test"));
+        mvc.perform(
+                        options("/documents/{id}", UUID.randomUUID())
+                                .header(HttpHeaders.ORIGIN, "http://evil.test")
+                                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isForbidden());
     }
 }

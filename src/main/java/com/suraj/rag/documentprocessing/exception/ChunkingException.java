@@ -1,12 +1,14 @@
 package com.suraj.rag.documentprocessing.exception;
 
-public class ChunkingException extends DocumentProcessingException {
+import com.suraj.rag.documentprocessing.platform.error.ApplicationException;
+
+public class ChunkingException extends ApplicationException {
 
     public ChunkingException(String message) {
-        super(message);
+        super(ErrorCode.CHUNKING_FAILED, message);
     }
 
     public ChunkingException(String message, Throwable cause) {
-        super(message, cause);
+        super(ErrorCode.CHUNKING_FAILED, message, cause);
     }
 }

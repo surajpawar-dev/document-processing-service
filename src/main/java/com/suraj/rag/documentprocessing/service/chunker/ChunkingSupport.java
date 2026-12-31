@@ -6,8 +6,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 final class ChunkingSupport {
+
+    private static final Pattern HORIZONTAL_WHITESPACE = Pattern.compile("[\\t\\x0B\\f ]++");
+    // Possessive quantifiers: no backtracking, so the time stays linear in the text length.
+    private static final Pattern SPACES_AROUND_NEWLINE = Pattern.compile(" *+\\n *+");
+    private static final Pattern ANY_WHITESPACE = Pattern.compile("\\s++");
 
     private ChunkingSupport() {}
 
@@ -88,47 +94,54 @@ final class ChunkingSupport {
             if (normalized.isBlank()) {
                 continue;
             }
-
             if (normalized.length() > maxChunkSize) {
                 flush(current, chunks);
                 chunks.addAll(fixedWindows(normalized, properties));
-                continue;
+            } else {
+                appendUnit(current, chunks, normalized, maxChunkSize, overlapSize);
             }
-
-            var separatorLength = current.isEmpty() ? 0 : 1;
-            if (!current.isEmpty()
-                    && current.length() + separatorLength + normalized.length() > maxChunkSize) {
-                flush(current, chunks);
-                appendOverlap(
-                        current,
-                        chunks.getLast(),
-                        Math.max(0, maxChunkSize - normalized.length() - 1),
-                        overlapSize);
-            }
-
-            if (!current.isEmpty()) {
-                current.append(' ');
-            }
-            current.append(normalized);
         }
 
         flush(current, chunks);
         return List.copyOf(chunks);
     }
 
+    private static void appendUnit(
+            StringBuilder current,
+            List<String> chunks,
+            String normalized,
+            int maxChunkSize,
+            int overlapSize) {
+        var separatorLength = current.isEmpty() ? 0 : 1;
+        if (!current.isEmpty()
+                && current.length() + separatorLength + normalized.length() > maxChunkSize) {
+            flush(current, chunks);
+            appendOverlap(
+                    current,
+                    chunks.getLast(),
+                    Math.max(0, maxChunkSize - normalized.length() - 1),
+                    overlapSize);
+        }
+
+        if (!current.isEmpty()) {
+            current.append(' ');
+        }
+        current.append(normalized);
+    }
+
     static String normalizeText(String text) {
         if (text == null) {
             return "";
         }
-        return text.replace("\r\n", "\n")
-                .replace('\r', '\n')
-                .replaceAll("[\\t\\x0B\\f ]+", " ")
-                .replaceAll(" *\\n *", "\n")
-                .trim();
+        String spaced =
+                HORIZONTAL_WHITESPACE
+                        .matcher(text.replace("\r\n", "\n").replace('\r', '\n'))
+                        .replaceAll(" ");
+        return SPACES_AROUND_NEWLINE.matcher(spaced).replaceAll("\n").trim();
     }
 
     private static String normalizeChunk(String text) {
-        return text == null ? "" : text.replaceAll("\\s+", " ").trim();
+        return text == null ? "" : ANY_WHITESPACE.matcher(text).replaceAll(" ").trim();
     }
 
     private static int maxChunkSize(ChunkingProperties properties) {
@@ -158,8 +171,15 @@ final class ChunkingSupport {
 
         var targetOverlap = Math.min(overlapSize, availableSize);
         var start = Math.max(0, previousChunk.length() - targetOverlap);
-        while (start > 0 && !Character.isWhitespace(previousChunk.charAt(start - 1))) {
-            start--;
+        // Move forward to the next word start, so the overlap never grows past its target and the
+        // next chunk stays within the maximum size.
+        while (start > 0
+                && start < previousChunk.length()
+                && !Character.isWhitespace(previousChunk.charAt(start - 1))) {
+            start++;
+        }
+        if (start >= previousChunk.length()) {
+            return;
         }
         current.append(previousChunk.substring(start).trim());
     }

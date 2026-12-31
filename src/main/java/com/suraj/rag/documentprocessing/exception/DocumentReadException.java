@@ -1,8 +1,10 @@
 package com.suraj.rag.documentprocessing.exception;
 
-public class DocumentReadException extends DocumentProcessingException {
+import com.suraj.rag.documentprocessing.platform.error.ApplicationException;
+
+public class DocumentReadException extends ApplicationException {
 
     public DocumentReadException(String message, Throwable cause) {
-        super(message, cause);
+        super(ErrorCode.DOCUMENT_READ_FAILED, message, cause);
     }
 }

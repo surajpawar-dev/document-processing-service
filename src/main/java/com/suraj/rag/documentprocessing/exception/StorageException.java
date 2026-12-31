@@ -1,8 +1,10 @@
 package com.suraj.rag.documentprocessing.exception;
 
-public class StorageException extends DocumentProcessingException {
+import com.suraj.rag.documentprocessing.platform.error.ApplicationException;
+
+public class StorageException extends ApplicationException {
 
     public StorageException(String message, Throwable cause) {
-        super(message, cause);
+        super(ErrorCode.STORAGE_FAILED, message, cause);
     }
 }

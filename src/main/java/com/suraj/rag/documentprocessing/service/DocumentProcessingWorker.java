@@ -3,19 +3,17 @@ package com.suraj.rag.documentprocessing.service;
 import com.suraj.rag.documentprocessing.client.s3.S3DocumentClient;
 import com.suraj.rag.documentprocessing.config.AsyncProcessingConfig;
 import com.suraj.rag.documentprocessing.constants.ApplicationConstants;
-import com.suraj.rag.documentprocessing.dto.DocumentReadyEvent;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
 import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
 import com.suraj.rag.documentprocessing.exception.DocumentReadException;
 import com.suraj.rag.documentprocessing.properties.ChunkingProperties;
 import com.suraj.rag.documentprocessing.service.chunker.ChunkingStrategyResolver;
 import com.suraj.rag.documentprocessing.service.cleaner.TextCleaner;
-import com.suraj.rag.documentprocessing.service.event.DocumentEventPublisher;
 import com.suraj.rag.documentprocessing.service.reader.DocumentReadContext;
 import com.suraj.rag.documentprocessing.service.reader.DocumentReader;
+import com.suraj.rag.documentprocessing.service.reader.ReadDocument;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import java.io.IOException;
-import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +34,7 @@ public class DocumentProcessingWorker {
     private final ChunkingStrategyResolver chunkingStrategyResolver;
     private final ChunkingProperties chunkingProperties;
     private final DocumentStorageService storageService;
-    private final DocumentEventPublisher eventPublisher;
+    private final DocumentReadyCompletion readyCompletion;
 
     @Async(AsyncProcessingConfig.DOCUMENT_PROCESSING_EXECUTOR)
     public void processAsync(UUID documentId, ProcessDocumentRequest request) {
@@ -50,11 +48,13 @@ public class DocumentProcessingWorker {
     }
 
     void process(UUID documentId, ProcessDocumentRequest request) {
+        String sourceBucket = request.s3Bucket();
+        String sourceKey = request.s3Key();
         log.info(
                 "Document processing started documentId={} sourceBucket={} sourceKey={}",
                 documentId,
-                request.s3Bucket(),
-                request.s3Key());
+                sourceBucket,
+                sourceKey);
 
         storageService.updateStatus(
                 documentId, DocumentProcessingStatus.READING, ApplicationConstants.STATUS_READING);
@@ -90,21 +90,14 @@ public class DocumentProcessingWorker {
         var document = storageService.getDocument(documentId);
         storageService.replaceChunks(document, chunks);
 
-        var ready =
-                storageService.updateStatus(
-                        documentId,
-                        DocumentProcessingStatus.READY,
-                        ApplicationConstants.STATUS_READY);
-        eventPublisher.publishDocumentReady(
-                new DocumentReadyEvent(
-                        ready.getId(), ready.getChecksum(), ready.getChunkCount(), Instant.now()));
+        var ready = readyCompletion.markReady(documentId);
         log.info(
                 "Document processing completed documentId={} chunkCount={}",
                 ready.getId(),
                 ready.getChunkCount());
     }
 
-    private com.suraj.rag.documentprocessing.service.reader.ReadDocument readDocument(
+    private ReadDocument readDocument(
             ProcessDocumentRequest request, DocumentReadContext readContext) {
         try (var inputStream = s3DocumentClient.readObject(request.s3Bucket(), request.s3Key())) {
             return documentReader.read(inputStream, readContext);
@@ -114,7 +107,7 @@ public class DocumentProcessingWorker {
     }
 
     private Integer pageCount(Map<String, Object> metadata) {
-        var value = metadata.get("pageCount");
+        var value = metadata.get(ApplicationConstants.METADATA_PAGE_COUNT);
         return value instanceof Number number ? number.intValue() : null;
     }
 

@@ -1,8 +1,10 @@
 package com.suraj.rag.documentprocessing.exception;
 
-public class CleaningException extends DocumentProcessingException {
+import com.suraj.rag.documentprocessing.platform.error.ApplicationException;
+
+public class CleaningException extends ApplicationException {
 
     public CleaningException(String message, Throwable cause) {
-        super(message, cause);
+        super(ErrorCode.CLEANING_FAILED, message, cause);
     }
 }

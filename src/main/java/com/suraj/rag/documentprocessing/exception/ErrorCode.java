@@ -1,0 +1,33 @@
+package com.suraj.rag.documentprocessing.exception;
+
+import com.suraj.rag.documentprocessing.platform.error.ApiErrorCode;
+import org.springframework.http.HttpStatus;
+
+/** Errors this service returns, each with its HTTP status and title. */
+public enum ErrorCode implements ApiErrorCode {
+    DOCUMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Document not found"),
+    INVALID_REQUEST(HttpStatus.BAD_REQUEST, "Validation failed"),
+    DOCUMENT_READ_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "Document could not be read"),
+    CLEANING_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "Document text could not be cleaned"),
+    CHUNKING_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "Document text could not be split"),
+    STORAGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "Document could not be saved"),
+    EVENT_PUBLISH_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "Event could not be sent");
+
+    private final HttpStatus status;
+    private final String title;
+
+    ErrorCode(HttpStatus status, String title) {
+        this.status = status;
+        this.title = title;
+    }
+
+    @Override
+    public HttpStatus status() {
+        return status;
+    }
+
+    @Override
+    public String title() {
+        return title;
+    }
+}

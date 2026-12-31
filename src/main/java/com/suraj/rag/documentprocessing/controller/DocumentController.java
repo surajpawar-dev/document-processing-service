@@ -31,29 +31,29 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 @RestController
 @Validated
 @RequiredArgsConstructor
-@RequestMapping(ApplicationConstants.API_BASE_PATH)
+@RequestMapping(ApplicationConstants.DOCUMENTS)
 public class DocumentController {
 
     private final DocumentProcessingService documentProcessingService;
 
-    @PostMapping(ApplicationConstants.PROCESS_PATH)
+    @PostMapping(ApplicationConstants.PROCESS)
     public ResponseEntity<DocumentResponse> process(
             @Valid @RequestBody ProcessDocumentRequest request) {
         var response = documentProcessingService.process(request);
         return accepted(response);
     }
 
-    @GetMapping(ApplicationConstants.DOCUMENT_ID_PATH)
+    @GetMapping(ApplicationConstants.DOCUMENT_BY_ID)
     public DocumentResponse getDocument(@PathVariable UUID id) {
         return documentProcessingService.getDocument(id);
     }
 
-    @GetMapping(ApplicationConstants.STATUS_PATH)
+    @GetMapping(ApplicationConstants.DOCUMENT_STATUS)
     public DocumentStatusResponse getStatus(@PathVariable UUID id) {
         return documentProcessingService.getStatus(id);
     }
 
-    @GetMapping(ApplicationConstants.CHUNKS_PATH)
+    @GetMapping(ApplicationConstants.DOCUMENT_CHUNKS)
     public PagedResponse<ChunkResponse> getChunks(
             @PathVariable UUID id,
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
@@ -62,7 +62,7 @@ public class DocumentController {
         return documentProcessingService.getChunks(id, chunkPageRequest(page, size));
     }
 
-    @PostMapping(ApplicationConstants.REPROCESS_PATH)
+    @PostMapping(ApplicationConstants.DOCUMENT_REPROCESS)
     public ResponseEntity<DocumentResponse> reprocess(@PathVariable UUID id) {
         var response = documentProcessingService.reprocess(id);
         return accepted(response);
@@ -71,8 +71,8 @@ public class DocumentController {
     private ResponseEntity<DocumentResponse> accepted(DocumentResponse response) {
         var location =
                 ServletUriComponentsBuilder.fromCurrentContextPath()
-                        .path(ApplicationConstants.API_BASE_PATH)
-                        .path(ApplicationConstants.DOCUMENT_ID_PATH)
+                        .path(ApplicationConstants.DOCUMENTS)
+                        .path(ApplicationConstants.DOCUMENT_BY_ID)
                         .buildAndExpand(response.id())
                         .toUri();
         return ResponseEntity.status(HttpStatus.ACCEPTED).location(location).body(response);
