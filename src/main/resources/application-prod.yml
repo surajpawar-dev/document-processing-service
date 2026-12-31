@@ -19,6 +19,9 @@ app:
       bucket: ${AWS_S3_BUCKET}
     sqs:
       endpoint: ${AWS_SQS_ENDPOINT:}
+      listener-enabled: ${SQS_LISTENER_ENABLED:true}
       document-ready-queue-url: ${DOCUMENT_READY_QUEUE_URL}
+      document-uploaded-queue-url: ${DOCUMENT_UPLOADED_QUEUE_URL}
+      embedding-created-queue-url: ${EMBEDDING_CREATED_QUEUE_URL}
   events:
     publisher: ${DOCUMENT_EVENT_PUBLISHER:sqs}

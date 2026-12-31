@@ -7,6 +7,11 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/document_processing?options=-c%20TimeZone=UTC}
     username: ${DATABASE_USERNAME:postgres}
     password: ${DATABASE_PASSWORD:postgres}
+  task:
+    scheduling:
+      pool:
+        # One thread per SQS poller (document-uploaded and embedding-created).
+        size: 2
   jpa:
     open-in-view: false
     hibernate:
@@ -43,7 +48,13 @@ app:
       path-style-access-enabled: ${AWS_S3_PATH_STYLE_ACCESS_ENABLED:false}
     sqs:
       endpoint: ${AWS_SQS_ENDPOINT:}
+      listener-enabled: ${SQS_LISTENER_ENABLED:false}
       document-ready-queue-url: ${DOCUMENT_READY_QUEUE_URL:}
+      document-uploaded-queue-url: ${DOCUMENT_UPLOADED_QUEUE_URL:}
+      embedding-created-queue-url: ${EMBEDDING_CREATED_QUEUE_URL:}
+      max-messages: ${SQS_MAX_MESSAGES:5}
+      wait-time-seconds: ${SQS_WAIT_TIME_SECONDS:10}
+      visibility-timeout-seconds: ${SQS_VISIBILITY_TIMEOUT_SECONDS:120}
   chunking:
     strategy: ${CHUNKING_STRATEGY:RECURSIVE}
     max-chunk-size: ${CHUNKING_MAX_SIZE:1000}

@@ -17,6 +17,7 @@ public final class ApplicationConstants {
     public static final String STATUS_CHUNKING = "Chunking cleaned text";
     public static final String STATUS_STORING = "Storing chunks";
     public static final String STATUS_READY = "Document is ready for downstream consumption";
+    public static final String STATUS_INDEXED = "Document embeddings are indexed and searchable";
     public static final String STATUS_FAILED = "Document processing failed";
 
     public static final int DEFAULT_CHUNK_PAGE_SIZE = 50;
