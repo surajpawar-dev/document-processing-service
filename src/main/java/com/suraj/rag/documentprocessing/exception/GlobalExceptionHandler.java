@@ -8,9 +8,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -23,6 +27,20 @@ public class GlobalExceptionHandler {
     ProblemDetail handleNotFound(DocumentNotFoundException ex, HttpServletRequest request) {
         log.warn("Document not found path={} message={}", request.getRequestURI(), ex.getMessage());
         return problem(HttpStatus.NOT_FOUND, "Document not found", ex.getMessage(), request);
+    }
+
+    /**
+     * Keeps framework errors such as an unknown path (404) or wrong method (405) at their own
+     * status.
+     */
+    @ExceptionHandler({
+        ErrorResponseException.class,
+        NoResourceFoundException.class,
+        HttpRequestMethodNotSupportedException.class
+    })
+    ProblemDetail handleFrameworkError(Exception ex, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.valueOf(((ErrorResponse) ex).getStatusCode().value());
+        return problem(status, status.getReasonPhrase(), ex.getMessage(), request);
     }
 
     @ExceptionHandler(ValidationException.class)
