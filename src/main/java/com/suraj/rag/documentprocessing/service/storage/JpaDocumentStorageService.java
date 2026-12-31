@@ -5,6 +5,7 @@ import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
 import com.suraj.rag.documentprocessing.entity.Document;
 import com.suraj.rag.documentprocessing.entity.DocumentChunk;
 import com.suraj.rag.documentprocessing.entity.DocumentProcessingHistory;
+import com.suraj.rag.documentprocessing.enums.DocumentFormat;
 import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
 import com.suraj.rag.documentprocessing.enums.DocumentSourceType;
 import com.suraj.rag.documentprocessing.exception.DocumentNotFoundException;
@@ -39,7 +40,10 @@ public class JpaDocumentStorageService implements DocumentStorageService {
             var document = new Document();
             document.setId(request.documentId());
             document.setFileName(request.fileName());
-            document.setContentType(ApplicationConstants.PDF_CONTENT_TYPE);
+            document.setContentType(
+                    DocumentFormat.fromFileName(request.fileName())
+                            .map(DocumentFormat::contentType)
+                            .orElse(ApplicationConstants.UNKNOWN_CONTENT_TYPE));
             document.setSource(DocumentSourceType.S3);
             document.setSourceBucket(request.s3Bucket());
             document.setSourceKey(request.s3Key());

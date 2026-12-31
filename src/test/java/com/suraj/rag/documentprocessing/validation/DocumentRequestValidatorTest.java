@@ -10,11 +10,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-class PdfDocumentRequestValidatorTest {
+class DocumentRequestValidatorTest {
 
     private static final String VALID_CHECKSUM = "a".repeat(64);
 
-    private final PdfDocumentRequestValidator validator = new PdfDocumentRequestValidator();
+    private final DocumentRequestValidator validator = new DocumentRequestValidator();
 
     @Test
     void acceptsValidPdfRequest() {
@@ -29,13 +29,27 @@ class PdfDocumentRequestValidatorTest {
         assertDoesNotThrow(() -> validator.validate(request));
     }
 
-    @Test
-    void rejectsNonPdfDocuments() {
+    @ParameterizedTest
+    @ValueSource(strings = {"notes.docx", "notes.TXT", "readme.md", "page.html", "page.htm"})
+    void acceptsEveryReadableFormat(String fileName) {
         var request =
                 new ProcessDocumentRequest(
-                        "contract.docx",
+                        fileName,
                         "document-processing-prod",
-                        "incoming/contract.docx",
+                        "incoming/" + fileName,
+                        VALID_CHECKSUM,
+                        "en");
+
+        assertDoesNotThrow(() -> validator.validate(request));
+    }
+
+    @Test
+    void rejectsFilesThatCannotBeRead() {
+        var request =
+                new ProcessDocumentRequest(
+                        "contract.exe",
+                        "document-processing-prod",
+                        "incoming/contract.exe",
                         VALID_CHECKSUM,
                         "en");
 

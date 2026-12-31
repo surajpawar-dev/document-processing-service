@@ -1,20 +1,22 @@
 package com.suraj.rag.documentprocessing.validation;
 
+import com.suraj.rag.documentprocessing.constants.ApplicationConstants;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
+import com.suraj.rag.documentprocessing.enums.DocumentFormat;
 import com.suraj.rag.documentprocessing.exception.ValidationException;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PdfDocumentRequestValidator {
+/** Checks a processing request before any work starts. */
+public class DocumentRequestValidator {
 
     private static final Pattern SHA_256_PATTERN = Pattern.compile("^[a-fA-F0-9]{64}$");
     private static final Pattern S3_BUCKET_PATTERN =
             Pattern.compile("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$");
     private static final Pattern IP_ADDRESS_PATTERN =
             Pattern.compile("^\\d+\\.\\d+\\.\\d+\\.\\d+$");
-    private static final String PDF_EXTENSION = ".pdf";
     private static final String PARENT_PATH = "..";
     private static final String ROOT_PATH = "/";
 
@@ -22,8 +24,8 @@ public class PdfDocumentRequestValidator {
         if (request == null) {
             throw new ValidationException("Document processing request is required");
         }
-        if (!StringUtils.endsWithIgnoreCase(request.fileName(), PDF_EXTENSION)) {
-            throw new ValidationException("Only PDF documents are supported");
+        if (DocumentFormat.fromFileName(request.fileName()).isEmpty()) {
+            throw new ValidationException(ApplicationConstants.UNSUPPORTED_DOCUMENT_TYPE);
         }
         if (!SHA_256_PATTERN.matcher(StringUtils.defaultString(request.checksum())).matches()) {
             throw new ValidationException("Checksum must be a SHA-256 hex digest");

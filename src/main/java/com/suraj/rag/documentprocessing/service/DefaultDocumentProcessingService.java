@@ -14,7 +14,7 @@ import com.suraj.rag.documentprocessing.platform.security.Caller;
 import com.suraj.rag.documentprocessing.repository.ChunkRepository;
 import com.suraj.rag.documentprocessing.repository.DocumentRepository;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
-import com.suraj.rag.documentprocessing.validation.PdfDocumentRequestValidator;
+import com.suraj.rag.documentprocessing.validation.DocumentRequestValidator;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -36,7 +36,7 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
     private final ChunkRepository chunkRepository;
     private final DocumentRepository documentRepository;
     private final DocumentMapper documentMapper;
-    private final PdfDocumentRequestValidator requestValidator;
+    private final DocumentRequestValidator requestValidator;
     private final DocumentProcessingWorker documentProcessingWorker;
     private final Caller caller;
 

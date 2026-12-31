@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -15,6 +16,7 @@ import com.suraj.rag.documentprocessing.client.s3.S3DocumentClient;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
 import com.suraj.rag.documentprocessing.entity.Document;
 import com.suraj.rag.documentprocessing.enums.ChunkingStrategyType;
+import com.suraj.rag.documentprocessing.enums.DocumentFormat;
 import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
 import com.suraj.rag.documentprocessing.exception.DocumentReadException;
 import com.suraj.rag.documentprocessing.properties.ChunkingProperties;
@@ -24,6 +26,7 @@ import com.suraj.rag.documentprocessing.service.chunker.TextChunk;
 import com.suraj.rag.documentprocessing.service.cleaner.CleanedDocument;
 import com.suraj.rag.documentprocessing.service.cleaner.TextCleaner;
 import com.suraj.rag.documentprocessing.service.reader.DocumentReader;
+import com.suraj.rag.documentprocessing.service.reader.DocumentReaderResolver;
 import com.suraj.rag.documentprocessing.service.reader.ReadDocument;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import java.io.ByteArrayInputStream;
@@ -31,6 +34,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,13 +56,14 @@ class DocumentProcessingWorkerTest {
 
     @BeforeEach
     void setUp() {
+        when(reader.formats()).thenReturn(Set.of(DocumentFormat.PDF));
         when(strategy.type()).thenReturn(ChunkingStrategyType.RECURSIVE);
         ChunkingProperties chunking = new ChunkingProperties();
         chunking.setStrategy(ChunkingStrategyType.RECURSIVE);
         worker =
                 new DocumentProcessingWorker(
                         s3,
-                        reader,
+                        new DocumentReaderResolver(List.of(reader)),
                         cleaner,
                         new ChunkingStrategyResolver(List.of(strategy)),
                         chunking,
@@ -137,5 +142,17 @@ class DocumentProcessingWorkerTest {
         assertThatThrownBy(() -> worker.process(ID, REQUEST))
                 .isInstanceOf(DocumentReadException.class);
         assertThat(REQUEST.documentId()).isEqualTo(ID);
+    }
+
+    @Test
+    void aFileOfAnUnknownTypeFailsWithoutBeingRead() {
+        var request = new ProcessDocumentRequest("tool.exe", "bucket", "key", "sum", "en", ID, "u");
+
+        worker.processAsync(ID, request);
+
+        verify(storage)
+                .updateStatus(
+                        eq(ID), eq(DocumentProcessingStatus.FAILED), contains("Only PDF, Word"));
+        verify(s3, never()).readObject(anyString(), anyString());
     }
 }

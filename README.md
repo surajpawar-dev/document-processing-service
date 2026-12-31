@@ -1,10 +1,25 @@
 # Document Processing Service
 
-Spring Boot service that turns uploaded PDFs into clean, retrieval-friendly text chunks. It reads
-each PDF from S3, extracts text with Apache PDFBox, cleans it, splits it into chunks, stores the
+Spring Boot service that turns uploaded documents into clean, retrieval-friendly text chunks. It
+reads each file from S3, extracts its text, cleans it, splits it into chunks, stores the
 document and its chunks in PostgreSQL, and tells `rag-embedding-service` the document is ready.
 
 It does not create embeddings, store vectors, call an LLM or answer questions.
+
+## Supported file types
+
+The reader is picked from the file's extension:
+
+| Type | Extensions | How the text is read |
+|---|---|---|
+| PDF | `.pdf` | Apache PDFBox |
+| Word | `.docx` | The body text of `word/document.xml`, read with DTDs and external entities off and size limits on the archive |
+| Plain text | `.txt` | UTF-8, with a leading byte order mark removed |
+| Markdown | `.md`, `.markdown` | UTF-8, kept as written |
+| HTML | `.html`, `.htm` | The visible text (jsoup), with scripts and styles removed and a new line for each block |
+
+Any other file fails with "Only PDF, Word (.docx), plain text, Markdown and HTML documents are
+supported". The older `.doc` format is not supported.
 
 ## Where it fits
 
@@ -22,7 +37,7 @@ The service listens on two queues and sends to one:
 
 | Queue | Direction | What it means |
 | --- | --- | --- |
-| `document-uploaded` | consumes | A PDF is in S3 and needs processing |
+| `document-uploaded` | consumes | A document is in S3 and needs processing |
 | `document-ready` | publishes | Chunks are stored and can be embedded |
 | `embedding-created` | consumes | The embedding service stored the vectors, so the document becomes `INDEXED`. A `FAILED` event (embedding gave up after its retries) marks the document `FAILED` with the reason; reprocess it to try again |
 
@@ -212,7 +227,7 @@ support. `.env` is git-ignored.
 | `DATABASE_USERNAME` / `DATABASE_PASSWORD` | `document_processing` / `document_processing` | Database login |
 | `AWS_REGION` | `us-east-1` | Region for S3 and SQS |
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | none | `test` / `test` for LocalStack. In AWS, use an IAM role |
-| `AWS_S3_BUCKET` | `documents` | Bucket the PDFs are read from. Must match the upload service |
+| `AWS_S3_BUCKET` | `documents` | Bucket the documents are read from. Must match the upload service |
 | `AWS_S3_ENDPOINT` | `http://localhost:4566` | S3 endpoint override. Leave empty in AWS |
 | `AWS_S3_PATH_STYLE_ACCESS_ENABLED` | `true` | Needed for LocalStack |
 | `AWS_SQS_ENDPOINT` | `http://localhost:4566` | SQS endpoint override. Leave empty in AWS |

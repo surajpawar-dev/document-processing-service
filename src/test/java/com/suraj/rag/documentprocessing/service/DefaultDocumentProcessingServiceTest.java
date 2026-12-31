@@ -18,7 +18,7 @@ import com.suraj.rag.documentprocessing.platform.security.Caller;
 import com.suraj.rag.documentprocessing.repository.ChunkRepository;
 import com.suraj.rag.documentprocessing.repository.DocumentRepository;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
-import com.suraj.rag.documentprocessing.validation.PdfDocumentRequestValidator;
+import com.suraj.rag.documentprocessing.validation.DocumentRequestValidator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,7 +44,7 @@ class DefaultDocumentProcessingServiceTest {
                     mock(ChunkRepository.class),
                     documentRepository,
                     new DocumentMapper(),
-                    new PdfDocumentRequestValidator(),
+                    new DocumentRequestValidator(),
                     worker,
                     new Caller());
 

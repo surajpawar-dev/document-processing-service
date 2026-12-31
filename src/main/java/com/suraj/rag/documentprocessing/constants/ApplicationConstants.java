@@ -9,8 +9,6 @@ public final class ApplicationConstants {
     public static final String DOCUMENT_CHUNKS = "/{id}/chunks";
     public static final String DOCUMENT_REPROCESS = "/{id}/reprocess";
 
-    public static final String PDF_CONTENT_TYPE = "application/pdf";
-
     public static final String STATUS_RECEIVED = "Document processing request received";
     public static final String STATUS_READING = "Reading source document";
     public static final String STATUS_CLEANING = "Cleaning extracted text";
@@ -36,6 +34,12 @@ public final class ApplicationConstants {
     public static final String LOCAL_OWNER = "local";
 
     public static final String METADATA_PAGE_COUNT = "pageCount";
+    public static final String METADATA_FORMAT = "format";
+    public static final String METADATA_TITLE = "title";
+
+    public static final String UNSUPPORTED_DOCUMENT_TYPE =
+            "Only PDF, Word (.docx), plain text, Markdown and HTML documents are supported";
+    public static final String UNKNOWN_CONTENT_TYPE = "application/octet-stream";
 
     public static final String ACTUATOR_HEALTH = "/actuator/health/**";
     public static final String ACTUATOR_INFO = "/actuator/info";

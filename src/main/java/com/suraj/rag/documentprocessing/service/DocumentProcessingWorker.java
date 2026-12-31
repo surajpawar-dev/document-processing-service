@@ -4,13 +4,14 @@ import com.suraj.rag.documentprocessing.client.s3.S3DocumentClient;
 import com.suraj.rag.documentprocessing.config.AsyncProcessingConfig;
 import com.suraj.rag.documentprocessing.constants.ApplicationConstants;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
+import com.suraj.rag.documentprocessing.enums.DocumentFormat;
 import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
 import com.suraj.rag.documentprocessing.exception.DocumentReadException;
 import com.suraj.rag.documentprocessing.properties.ChunkingProperties;
 import com.suraj.rag.documentprocessing.service.chunker.ChunkingStrategyResolver;
 import com.suraj.rag.documentprocessing.service.cleaner.TextCleaner;
 import com.suraj.rag.documentprocessing.service.reader.DocumentReadContext;
-import com.suraj.rag.documentprocessing.service.reader.DocumentReader;
+import com.suraj.rag.documentprocessing.service.reader.DocumentReaderResolver;
 import com.suraj.rag.documentprocessing.service.reader.ReadDocument;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import java.io.IOException;
@@ -29,7 +30,7 @@ public class DocumentProcessingWorker {
     private static final Logger log = LoggerFactory.getLogger(DocumentProcessingWorker.class);
 
     private final S3DocumentClient s3DocumentClient;
-    private final DocumentReader documentReader;
+    private final DocumentReaderResolver documentReaderResolver;
     private final TextCleaner textCleaner;
     private final ChunkingStrategyResolver chunkingStrategyResolver;
     private final ChunkingProperties chunkingProperties;
@@ -58,15 +59,16 @@ public class DocumentProcessingWorker {
 
         storageService.updateStatus(
                 documentId, DocumentProcessingStatus.READING, ApplicationConstants.STATUS_READING);
+        var format = documentReaderResolver.formatOf(request.fileName());
         var readContext =
                 new DocumentReadContext(
                         request.fileName(),
-                        ApplicationConstants.PDF_CONTENT_TYPE,
+                        format.contentType(),
                         request.s3Bucket(),
                         request.s3Key(),
                         request.checksum(),
                         request.language());
-        var readDocument = readDocument(request, readContext);
+        var readDocument = readDocument(request, readContext, format);
         storageService.updateReadMetadata(
                 documentId, pageCount(readDocument.metadata()), readDocument.metadata());
 
@@ -98,9 +100,12 @@ public class DocumentProcessingWorker {
     }
 
     private ReadDocument readDocument(
-            ProcessDocumentRequest request, DocumentReadContext readContext) {
+            ProcessDocumentRequest request,
+            DocumentReadContext readContext,
+            DocumentFormat format) {
+        var reader = documentReaderResolver.resolve(format);
         try (var inputStream = s3DocumentClient.readObject(request.s3Bucket(), request.s3Key())) {
-            return documentReader.read(inputStream, readContext);
+            return reader.read(inputStream, readContext);
         } catch (IOException ex) {
             throw new DocumentReadException("Unable to close source document stream", ex);
         }
