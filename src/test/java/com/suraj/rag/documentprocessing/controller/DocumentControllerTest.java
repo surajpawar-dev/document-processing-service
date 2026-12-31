@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -26,6 +27,10 @@ import com.suraj.rag.documentprocessing.platform.security.ProblemSecurityHandler
 import com.suraj.rag.documentprocessing.properties.JwtSecurityProperties;
 import com.suraj.rag.documentprocessing.service.DocumentProcessingService;
 import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService;
+import com.suraj.rag.documentprocessing.service.file.DocumentFile;
+import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +60,8 @@ class DocumentControllerTest {
     @MockitoBean private DocumentProcessingService service;
 
     @MockitoBean private DocumentDeletionService deletionService;
+
+    @MockitoBean private DocumentFileService fileService;
 
     @MockitoBean private JpaMetamodelMappingContext jpaMappingContext;
 
@@ -140,6 +147,85 @@ class DocumentControllerTest {
                 .andExpect(status().isOk());
         verify(service)
                 .getChunks(ID, PageRequest.of(1, 10, Sort.by(Sort.Direction.ASC, "chunkOrder")));
+    }
+
+    @Test
+    void chunksCanBeFilteredToOnePage() throws Exception {
+        when(service.getPageChunks(eq(ID), eq(3), any(Pageable.class)))
+                .thenReturn(new PagedResponse<>(List.of(), 0, 50, 0, 0, true, true));
+
+        mvc.perform(get("/documents/{id}/chunks", ID).param("pageNumber", "3"))
+                .andExpect(status().isOk());
+
+        verify(service)
+                .getPageChunks(
+                        ID, 3, PageRequest.of(0, 50, Sort.by(Sort.Direction.ASC, "chunkOrder")));
+    }
+
+    @Test
+    void aPageNumberBelowOneIsRefused() throws Exception {
+        mvc.perform(get("/documents/{id}/chunks", ID).param("pageNumber", "0"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theOriginalFileIsSentWithSafeHeaders() throws Exception {
+        when(fileService.open(ID))
+                .thenReturn(
+                        new DocumentFile(
+                                "report.pdf",
+                                MediaType.APPLICATION_PDF,
+                                "inline",
+                                new ByteArrayInputStream("%PDF".getBytes(StandardCharsets.UTF_8))));
+
+        mvc.perform(get("/documents/{id}/file", ID))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/pdf"))
+                .andExpect(
+                        header().string("Content-Disposition", "inline; filename=\"report.pdf\""))
+                .andExpect(header().string("Content-Security-Policy", "sandbox"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().string("%PDF"));
+    }
+
+    @Test
+    void aNameOutsidePlainLettersIsEncoded() throws Exception {
+        when(fileService.open(ID))
+                .thenReturn(
+                        new DocumentFile(
+                                "résumé.pdf",
+                                MediaType.APPLICATION_PDF,
+                                "attachment",
+                                new ByteArrayInputStream(new byte[0])));
+
+        mvc.perform(get("/documents/{id}/file", ID))
+                .andExpect(
+                        header().string(
+                                        "Content-Disposition",
+                                        org.hamcrest.Matchers.containsString(
+                                                "filename*=UTF-8''r%C3%A9sum%C3%A9.pdf")));
+    }
+
+    @Test
+    void aFileWithoutANameIsStillSent() throws Exception {
+        when(fileService.open(ID))
+                .thenReturn(
+                        new DocumentFile(
+                                null,
+                                MediaType.TEXT_PLAIN,
+                                "inline",
+                                new ByteArrayInputStream(new byte[0])));
+
+        mvc.perform(get("/documents/{id}/file", ID))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "inline"));
+    }
+
+    @Test
+    void someoneElsesFileIsNotFound() throws Exception {
+        when(fileService.open(ID)).thenThrow(new DocumentNotFoundException(ID));
+
+        mvc.perform(get("/documents/{id}/file", ID)).andExpect(status().isNotFound());
     }
 
     @Test

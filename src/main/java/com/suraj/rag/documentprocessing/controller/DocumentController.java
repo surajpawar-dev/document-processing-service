@@ -8,15 +8,21 @@ import com.suraj.rag.documentprocessing.dto.PagedResponse;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
 import com.suraj.rag.documentprocessing.service.DocumentProcessingService;
 import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService;
+import com.suraj.rag.documentprocessing.service.file.DocumentFile;
+import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.PositiveOrZero;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -36,8 +42,14 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 @RequestMapping(ApplicationConstants.DOCUMENTS)
 public class DocumentController {
 
+    private static final String CONTENT_SECURITY_POLICY = "Content-Security-Policy";
+    private static final String SANDBOXED = "sandbox";
+    private static final String CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+    private static final String NO_SNIFF = "nosniff";
+
     private final DocumentProcessingService documentProcessingService;
     private final DocumentDeletionService documentDeletionService;
+    private final DocumentFileService documentFileService;
 
     @PostMapping(ApplicationConstants.PROCESS)
     public ResponseEntity<DocumentResponse> process(
@@ -78,14 +90,42 @@ public class DocumentController {
             @PathVariable UUID id,
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
             @RequestParam(defaultValue = "50")
-                    @Min(1) @Max(ApplicationConstants.MAX_CHUNK_PAGE_SIZE) int size) {
-        return documentProcessingService.getChunks(id, chunkPageRequest(page, size));
+                    @Min(1) @Max(ApplicationConstants.MAX_CHUNK_PAGE_SIZE) int size,
+            @RequestParam(required = false) @Min(1) Integer pageNumber) {
+        Pageable pageable = chunkPageRequest(page, size);
+        return pageNumber == null
+                ? documentProcessingService.getChunks(id, pageable)
+                : documentProcessingService.getPageChunks(id, pageNumber, pageable);
+    }
+
+    @GetMapping(ApplicationConstants.DOCUMENT_FILE)
+    public ResponseEntity<InputStreamResource> getFile(@PathVariable UUID id) {
+        DocumentFile file = documentFileService.open(id);
+        return ResponseEntity.ok()
+                .contentType(file.mediaType())
+                .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition(file).toString())
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header(CONTENT_SECURITY_POLICY, SANDBOXED)
+                .header(CONTENT_TYPE_OPTIONS, NO_SNIFF)
+                .body(new InputStreamResource(file.content()));
     }
 
     @PostMapping(ApplicationConstants.DOCUMENT_REPROCESS)
     public ResponseEntity<DocumentResponse> reprocess(@PathVariable UUID id) {
         var response = documentProcessingService.reprocess(id);
         return accepted(response);
+    }
+
+    /** Plain names are sent as they are; others are encoded so any browser reads them. */
+    private static ContentDisposition contentDisposition(DocumentFile file) {
+        var builder = ContentDisposition.builder(file.disposition());
+        String name = file.fileName();
+        if (name == null || name.isBlank()) {
+            return builder.build();
+        }
+        return StandardCharsets.US_ASCII.newEncoder().canEncode(name)
+                ? builder.filename(name).build()
+                : builder.filename(name, StandardCharsets.UTF_8).build();
     }
 
     private ResponseEntity<DocumentResponse> accepted(DocumentResponse response) {

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
 import com.suraj.rag.documentprocessing.entity.Document;
+import com.suraj.rag.documentprocessing.entity.DocumentChunk;
 import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
 import com.suraj.rag.documentprocessing.exception.DocumentNotFoundException;
 import com.suraj.rag.documentprocessing.mapper.DocumentMapper;
@@ -38,10 +39,11 @@ class DefaultDocumentProcessingServiceTest {
     private final DocumentStorageService storageService = mock(DocumentStorageService.class);
     private final DocumentProcessingWorker worker = mock(DocumentProcessingWorker.class);
     private final DocumentRepository documentRepository = mock(DocumentRepository.class);
+    private final ChunkRepository chunkRepository = mock(ChunkRepository.class);
     private final DefaultDocumentProcessingService service =
             new DefaultDocumentProcessingService(
                     storageService,
-                    mock(ChunkRepository.class),
+                    chunkRepository,
                     documentRepository,
                     new DocumentMapper(),
                     new DocumentRequestValidator(),
@@ -260,5 +262,43 @@ class DefaultDocumentProcessingServiceTest {
 
         assertThat(service.listDocuments(page).totalElements()).isZero();
         verify(documentRepository, never()).findByOwnerId(any(), any());
+    }
+
+    @Test
+    void theChunksOfOneCitedPageAreReturned() {
+        signIn(OWNER, "USER");
+        var documentId = UUID.randomUUID();
+        var document = document(documentId, DocumentProcessingStatus.INDEXED);
+        document.setOwnerId(OWNER);
+        when(storageService.getDocument(documentId)).thenReturn(document);
+        var page = PageRequest.of(0, 50);
+        var chunk = new DocumentChunk();
+        chunk.setId(UUID.randomUUID());
+        chunk.setDocument(document);
+        chunk.setChecksum("c");
+        chunk.setChunkOrder(4);
+        chunk.setPageNumber(2);
+        chunk.setContent("Remote work needs a manager's approval.");
+        when(chunkRepository.findByDocumentIdAndPageNumber(documentId, 2, page))
+                .thenReturn(new PageImpl<>(List.of(chunk), page, 1));
+
+        var chunks = service.getPageChunks(documentId, 2, page);
+
+        assertThat(chunks.content()).extracting("pageNumber").containsExactly(2);
+        assertThat(chunks.content()).extracting("ownerId").containsExactly(OWNER);
+    }
+
+    @Test
+    void someoneElsesPageIsNotFound() {
+        signIn("user-2", "USER");
+        var documentId = UUID.randomUUID();
+        var document = document(documentId, DocumentProcessingStatus.INDEXED);
+        document.setOwnerId(OWNER);
+        when(storageService.getDocument(documentId)).thenReturn(document);
+        var page = PageRequest.of(0, 50);
+
+        assertThatThrownBy(() -> service.getPageChunks(documentId, 1, page))
+                .isInstanceOf(DocumentNotFoundException.class);
+        verify(chunkRepository, never()).findByDocumentIdAndPageNumber(any(), any(), any());
     }
 }

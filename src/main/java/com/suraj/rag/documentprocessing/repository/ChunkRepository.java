@@ -10,5 +10,8 @@ public interface ChunkRepository extends JpaRepository<DocumentChunk, UUID> {
 
     Page<DocumentChunk> findByDocumentId(UUID documentId, Pageable pageable);
 
+    Page<DocumentChunk> findByDocumentIdAndPageNumber(
+            UUID documentId, Integer pageNumber, Pageable pageable);
+
     void deleteByDocumentId(UUID documentId);
 }

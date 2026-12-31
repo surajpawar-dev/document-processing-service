@@ -442,6 +442,25 @@ Pagination:
 - Default size: `50`
 - Maximum size: `200`
 
+Add `pageNumber` to get only the chunks found on one page, which is how the chat shows a cited
+page:
+
+```http
+GET /documents/{id}/chunks?pageNumber=2
+```
+
+### Get the original file
+
+```http
+GET /documents/{id}/file
+```
+
+Streams the uploaded file from S3, so a cited page can be opened. Only someone who may see the
+document gets it. PDF and plain text are sent `inline` so the browser shows them; every other type,
+HTML included, is sent as a download so an uploaded page can never run scripts on this site. The
+response also carries `Content-Security-Policy: sandbox`, `X-Content-Type-Options: nosniff` and
+`Cache-Control: private, no-store`.
+
 ### Reprocess a document
 
 ```http

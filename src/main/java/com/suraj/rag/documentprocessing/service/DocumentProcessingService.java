@@ -21,6 +21,9 @@ public interface DocumentProcessingService {
 
     PagedResponse<ChunkResponse> getChunks(UUID documentId, Pageable pageable);
 
+    /** The chunks found on one page of a document, for showing a cited page. */
+    PagedResponse<ChunkResponse> getPageChunks(UUID documentId, int pageNumber, Pageable pageable);
+
     DocumentResponse reprocess(UUID documentId);
 
     /** Marks a READY document as INDEXED once its embeddings are stored. */

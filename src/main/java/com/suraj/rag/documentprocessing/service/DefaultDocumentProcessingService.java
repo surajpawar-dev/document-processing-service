@@ -96,6 +96,17 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
     }
 
     @Override
+    public PagedResponse<ChunkResponse> getPageChunks(
+            UUID documentId, int pageNumber, Pageable pageable) {
+        String ownerId = visibleDocument(documentId).getOwnerId();
+        var chunks =
+                chunkRepository
+                        .findByDocumentIdAndPageNumber(documentId, pageNumber, pageable)
+                        .map(chunk -> documentMapper.toChunkResponse(chunk, ownerId));
+        return PagedResponse.from(chunks);
+    }
+
+    @Override
     public DocumentResponse reprocess(UUID documentId) {
         visibleDocument(documentId);
         return restart(documentId);
