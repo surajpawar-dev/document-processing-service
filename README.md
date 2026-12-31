@@ -1,98 +1,191 @@
 # Document Processing Service
 
-Spring Boot service for ingesting PDF documents from S3, extracting text, cleaning it, splitting it into retrieval-friendly chunks, storing document/chunk metadata in PostgreSQL, and publishing a document-ready event hook for downstream RAG or search pipelines.
+Spring Boot service that turns uploaded PDFs into clean, retrieval-friendly text chunks. It reads
+each PDF from S3, extracts text with Apache PDFBox, cleans it, splits it into chunks, stores the
+document and its chunks in PostgreSQL, and tells `rag-embedding-service` the document is ready.
 
-This service does not generate embeddings, store vectors, call an LLM, or perform retrieval. It prepares clean, traceable chunks so another service can embed and index them.
+It does not create embeddings, store vectors, call an LLM or answer questions.
 
-## Current Status
-
-The core service is implemented and verified with unit tests.
-
-Implemented:
-
-- PDF processing request API.
-- Background document processing using a bounded async executor.
-- S3 document read abstraction.
-- PDFBox text extraction.
-- Text normalization and PDF noise cleanup.
-- Recursive, sentence, and fixed-size chunking strategies.
-- Chunk metadata and checksum generation.
-- PostgreSQL persistence with JPA entities.
-- Processing status history.
-- Paginated chunk retrieval.
-- Problem Details error responses.
-- Structured application logging.
-- Environment-based configuration.
-- Production profile requiring real datasource and S3 values.
-
-Still needed before running as a high-scale production platform:
-
-- Replace the no-op event publisher with Kafka, SQS, SNS, RabbitMQ, or another platform event transport.
-- Add retry and stuck-job reconciliation for documents left in `READING`, `CLEANING`, `CHUNKING`, or `STORING`.
-- Add database migrations with Flyway or Liquibase.
-- Add integration tests using PostgreSQL/Testcontainers and real PDF samples.
-- Add object-size validation from S3 metadata before downloading large PDFs.
-- Add observability dashboards and alerts for failure rate, queue depth, latency, and chunk counts.
-- Add authentication/authorization and tenant isolation if this becomes multi-tenant.
-
-## Tech Stack
-
-- Java 21
-- Spring Boot 3.3.x
-- Maven
-- Spring Web
-- Spring Data JPA
-- Bean Validation
-- PostgreSQL
-- AWS SDK v2 for S3
-- Apache PDFBox
-- Actuator
-- Lombok
-
-## Architecture
-
-The service follows a layered design:
+## Where it fits
 
 ```text
-Controller -> DocumentProcessingService -> DocumentProcessingWorker
-           -> S3 client
-           -> DocumentReader
-           -> TextCleaner
-           -> ChunkingStrategy
-           -> MetadataGenerator
-           -> DocumentStorageService
-           -> Repositories
+rag-upload-service ──► SQS document-uploaded ──► rag-document-processing-service
+                                                    │  reads the PDF from S3
+                                                    │  stores document + chunks in PostgreSQL
+                                                    └─► SQS document-ready ──► rag-embedding-service
+                                                                                  │ (reads chunks over HTTP)
+rag-document-processing-service ◄── SQS embedding-created ◄──────────────────────┘
+        (status READY → INDEXED)
 ```
 
-Important abstractions:
+The service listens on two queues and sends to one:
 
-- `DocumentProcessingService`: public application service used by the controller.
-- `DocumentProcessingWorker`: asynchronous processing worker.
-- `S3DocumentClient`: storage-source abstraction.
-- `DocumentReader`: reads source content into extracted text.
-- `TextCleaner`: normalizes extracted text.
-- `ChunkingStrategy`: strategy interface for chunk splitting.
-- `MetadataGenerator`: generates chunk-level metadata and checksums.
-- `DocumentStorageService`: persistence orchestration.
-- `DocumentEventPublisher`: outbound event abstraction.
+| Queue | Direction | What it means |
+| --- | --- | --- |
+| `document-uploaded` | consumes | A PDF is in S3 and needs processing |
+| `document-ready` | publishes | Chunks are stored and can be embedded |
+| `embedding-created` | consumes | The embedding service stored the vectors, so the document becomes `INDEXED` |
 
-## Processing Flow
+A message that fails is left on its queue and retried after the visibility timeout. After 5
+failed receives SQS moves it to the queue's dead-letter queue (`<name>-dlq`). A message that
+can't be parsed is deleted straight away so it does not block the queue. Receiving the same
+`document-uploaded` message twice does not create a second document.
 
-1. Client sends `POST /documents/process`.
-2. Service validates the request.
-3. A `Document` record is created with status `RECEIVED`.
-4. API returns `202 Accepted` with the document location.
-5. Background worker reads the PDF from S3.
-6. PDFBox extracts text and page metadata.
-7. Text cleaner normalizes line endings, whitespace, form feeds, blank lines, and standalone page numbers.
-8. Configured chunking strategy creates chunks.
-9. Chunks are stored with order, checksum, source, language, and metadata.
-10. Document status becomes `READY`.
-11. `DocumentEventPublisher` is called.
+Document statuses, in order: `RECEIVED`, `READING`, `CLEANING`, `CHUNKING`,
+`METADATA_GENERATION`, `STORING`, `READY`, `INDEXED`. Any step can end in `FAILED`, with the
+reason stored on the document.
 
-If any processing step fails, the document is marked `FAILED` and the failure reason is stored.
+## Prerequisites
+
+| Tool | Version | Needed for |
+| --- | --- | --- |
+| JDK | 21 | Building and running from source |
+| Maven | none to install | The Maven wrapper (`./mvnw`, `mvnw.cmd`) downloads it |
+| Docker with Docker Compose v2 | Docker 24+ | Running the platform or the local infrastructure |
+| PostgreSQL | 16 (any 13+ should work) | Document and chunk storage. The compose file provides it |
+
+At runtime it also needs the S3 bucket the upload service writes to and the three SQS queues
+above (LocalStack locally).
+
+## Quick start
+
+### Option 1: run the whole platform (recommended)
+
+From the parent `document-rag-platform` folder:
+
+```bash
+docker compose up -d --build
+```
+
+This service is then on http://localhost:8081.
+
+### Option 2: run this service on its own
+
+This folder has its own `docker-compose.yml` with only what this service needs: LocalStack
+(bucket `documents` and the SQS queues, created by `localstack/init/ready.d/init-aws.sh`) and
+PostgreSQL on port 5433. You don't need the parent folder or any other service.
+
+1. Start the infrastructure:
+
+   ```bash
+   docker compose up -d
+   docker compose ps      # wait until localstack and document-processing-db show "healthy"
+   ```
+
+2. Run the service from source. The `local` profile (the default) points at PostgreSQL on
+   `localhost:5433`, LocalStack on `localhost:4566`, and starts on port 8081.
+
+   Linux or macOS:
+
+   ```bash
+   export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
+   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+   ```
+
+   Windows PowerShell:
+
+   ```powershell
+   $env:AWS_ACCESS_KEY_ID = "test"; $env:AWS_SECRET_ACCESS_KEY = "test"
+   .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+   ```
+
+   To run the service in Docker too, instead of from source:
+   `docker compose --profile app up -d --build`.
+
+3. Check it is up: `curl http://localhost:8081/actuator/health`.
+
+4. Follow [Test it](#test-it). With no embedding service running, documents stop at `READY`,
+   and a `document-ready` message waits on its queue for the embedding service.
+
+5. Stop everything and delete the data: `docker compose down -v`.
+
+Flyway creates and updates the schema on startup from `src/main/resources/db/migration`.
+Hibernate only validates it.
+
+## Configuration
+
+Settings live in `src/main/resources/application.yml`, with overrides in `application-local.yml`,
+`application-dev.yml` and `application-prod.yml`. Every setting can be overridden with an
+environment variable.
+
+Copy `.env.example` to `.env` to keep your own values. Spring Boot does not read `.env` by itself,
+so load it into your shell first (`set -a; . ./.env; set +a` in bash) or use your IDE's env file
+support. `.env` is git-ignored.
+
+| Variable | Default (`local` profile) | Purpose |
+| --- | --- | --- |
+| `SPRING_PROFILES_ACTIVE` | `local` | `local`, `dev` or `prod` |
+| `SERVER_PORT` | `8081` | HTTP port (the container uses 8080) |
+| `DATABASE_URL` | `jdbc:postgresql://localhost:5433/document_processing?options=-c%20TimeZone=UTC` | JDBC URL |
+| `DATABASE_USERNAME` / `DATABASE_PASSWORD` | `document_processing` / `document_processing` | Database login |
+| `AWS_REGION` | `us-east-1` | Region for S3 and SQS |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | none | `test` / `test` for LocalStack. In AWS, use an IAM role |
+| `AWS_S3_BUCKET` | `documents` | Bucket the PDFs are read from. Must match the upload service |
+| `AWS_S3_ENDPOINT` | `http://localhost:4566` | S3 endpoint override. Leave empty in AWS |
+| `AWS_S3_PATH_STYLE_ACCESS_ENABLED` | `true` | Needed for LocalStack |
+| `AWS_SQS_ENDPOINT` | `http://localhost:4566` | SQS endpoint override. Leave empty in AWS |
+| `SQS_LISTENER_ENABLED` | `true` | Turns the two queue pollers on |
+| `DOCUMENT_UPLOADED_QUEUE_URL` | `http://localhost:4566/000000000000/document-uploaded` | Queue it reads uploads from |
+| `DOCUMENT_READY_QUEUE_URL` | `http://localhost:4566/000000000000/document-ready` | Queue it sends ready documents to |
+| `EMBEDDING_CREATED_QUEUE_URL` | `http://localhost:4566/000000000000/embedding-created` | Queue it reads indexing results from |
+| `DOCUMENT_EVENT_PUBLISHER` | `sqs` | `sqs`, or `logging` to only log the document-ready event |
+| `SQS_MAX_MESSAGES` | `5` | Messages read per poll |
+| `SQS_WAIT_TIME_SECONDS` | `10` | Long-poll wait |
+| `SQS_VISIBILITY_TIMEOUT_SECONDS` | `120` | How long a received message stays hidden while it is processed |
+| `CHUNKING_STRATEGY` | `RECURSIVE` | `RECURSIVE`, `SENTENCE` or `FIXED` |
+| `CHUNKING_MAX_SIZE` / `CHUNKING_OVERLAP_SIZE` / `CHUNKING_MIN_SIZE` | `1000` / `200` / `200` | Chunk size and overlap, in characters |
+| `PDF_MAX_FILE_SIZE_BYTES` | `52428800` (50 MB) | Largest PDF it will process |
+| `PDF_PASSWORD_PROTECTED_SUPPORTED` | `false` | Password-protected PDFs fail when `false` |
+| `PDF_EXTRACTION_TIMEOUT` | `PT2M` | Time limit for text extraction |
+| `PROCESSING_CORE_POOL_SIZE` / `PROCESSING_MAX_POOL_SIZE` / `PROCESSING_QUEUE_CAPACITY` | `2` / `4` / `100` | Background worker pool |
+
+## Test it
+
+The easiest test is the full platform: upload a PDF through the UI or the upload service and
+watch the status here. To test this service on its own, start it as in Option 2, put a PDF in the
+LocalStack bucket and call the API directly (bash; on Windows use Git Bash or WSL):
+
+```bash
+# Run from this folder (or the parent folder; both have a localstack container)
+docker compose cp test.pdf localstack:/tmp/test.pdf
+docker compose exec localstack awslocal s3 cp /tmp/test.pdf s3://documents/manual/test.pdf
+CHECKSUM=$(sha256sum test.pdf | cut -d' ' -f1)
+
+curl -s -X POST http://localhost:8081/documents/process -H 'Content-Type: application/json' \
+  -d "{\"fileName\":\"test.pdf\",\"s3Bucket\":\"documents\",\"s3Key\":\"manual/test.pdf\",
+       \"checksum\":\"$CHECKSUM\",\"language\":\"en\"}"
+
+# Use the id from the response
+curl -s http://localhost:8081/documents/<id>/status
+curl -s "http://localhost:8081/documents/<id>/chunks?page=0&size=5"
+```
+
+The status reaches `READY` within a few seconds for a small PDF, and `INDEXED` once the embedding
+service has run.
+
+To test the SQS path the way the upload service triggers it, send the upload event yourself:
+
+```bash
+docker compose exec localstack awslocal sqs send-message \
+  --queue-url http://localhost:4566/000000000000/document-uploaded \
+  --message-body "{\"documentId\":\"$(uuidgen)\",\"fileName\":\"test.pdf\",\"contentType\":\"application/pdf\",
+                  \"sizeBytes\":1000,\"s3Bucket\":\"documents\",\"s3Key\":\"manual/test.pdf\",
+                  \"checksum\":\"$CHECKSUM\",\"language\":\"en\",\"uploadedAt\":\"2026-01-01T00:00:00Z\"}"
+```
+
+Then check `GET /documents/<documentId>/status` with the id you sent.
+
+## Build, test and format
+
+```bash
+./mvnw verify            # compiles, runs the tests and checks formatting
+./mvnw spotless:apply    # fixes formatting; run it before you commit
+docker build -t rag-document-processing-service .
+```
 
 ## REST API
+
+Health, info and metrics are under `/actuator`.
 
 ### Submit a PDF for processing
 
@@ -144,6 +237,7 @@ Statuses:
 - `METADATA_GENERATION`
 - `STORING`
 - `READY`
+- `INDEXED` (the embedding service has stored the vectors)
 - `FAILED`
 
 ### Get chunks
@@ -166,164 +260,6 @@ POST /documents/{id}/reprocess
 ```
 
 Resets the existing document, deletes old chunks, and starts background processing again using the same source bucket/key/checksum.
-
-## Configuration
-
-Default configuration lives in `src/main/resources/application.yml`.
-
-Main environment variables:
-
-```text
-SPRING_PROFILES_ACTIVE=local
-DATABASE_URL=jdbc:postgresql://localhost:5432/document_processing?options=-c%20TimeZone=UTC
-DATABASE_USERNAME=postgres
-DATABASE_PASSWORD=postgres
-AWS_REGION=us-east-1
-AWS_S3_BUCKET=documents
-AWS_S3_ENDPOINT=
-AWS_S3_PATH_STYLE_ACCESS_ENABLED=false
-CHUNKING_STRATEGY=RECURSIVE
-CHUNKING_MAX_SIZE=1000
-CHUNKING_OVERLAP_SIZE=200
-CHUNKING_MIN_SIZE=200
-PDF_MAX_FILE_SIZE_BYTES=52428800
-PDF_PASSWORD_PROTECTED_SUPPORTED=false
-PDF_EXTRACTION_TIMEOUT=PT2M
-PROCESSING_CORE_POOL_SIZE=2
-PROCESSING_MAX_POOL_SIZE=4
-PROCESSING_QUEUE_CAPACITY=100
-PROCESSING_THREAD_NAME_PREFIX=document-processing-
-```
-
-For `prod`, these must be supplied explicitly:
-
-```text
-DATABASE_URL
-DATABASE_USERNAME
-DATABASE_PASSWORD
-AWS_REGION
-AWS_S3_BUCKET
-```
-
-## Higher Environment Infrastructure
-
-For local platform runs, the parent `document-rag-platform/docker-compose.yml` provides PostgreSQL and LocalStack. The service runs with:
-
-```text
-SPRING_PROFILES_ACTIVE=local
-```
-
-For dev, staging, or production, run with:
-
-```text
-SPRING_PROFILES_ACTIVE=prod
-```
-
-Do not use LocalStack endpoint values in higher environments. Leave `AWS_S3_ENDPOINT` and `AWS_SQS_ENDPOINT` empty or unset so the AWS SDK uses real AWS S3 and SQS endpoints for `AWS_REGION`.
-
-### PostgreSQL
-
-Create a dedicated database for document processing state. This service stores documents, chunks, and processing history.
-
-Minimum configuration:
-
-```text
-DATABASE_URL=jdbc:postgresql://document-processing-db.prod.internal:5432/document_processing?options=-c%20TimeZone=UTC
-DATABASE_USERNAME=<from-secret>
-DATABASE_PASSWORD=<from-secret>
-```
-
-Production notes:
-
-- Use a managed PostgreSQL service where possible.
-- Enable backups and point-in-time recovery.
-- Use TLS for database traffic.
-- Keep one database/schema per environment.
-- Add Flyway or Liquibase before high-scale production rollout so schema changes are controlled.
-
-### Amazon S3
-
-The service reads PDFs uploaded by `rag-upload-service`.
-
-Required configuration:
-
-```text
-AWS_REGION=us-east-1
-AWS_S3_BUCKET=documents-prod
-AWS_S3_ENDPOINT=
-AWS_S3_PATH_STYLE_ACCESS_ENABLED=false
-```
-
-Required AWS permissions:
-
-```text
-s3:GetObject
-s3:HeadObject
-```
-
-The bucket must be the same bucket used by `rag-upload-service` for the same environment.
-
-### Amazon SQS
-
-When document-ready events should trigger embedding automatically, use the SQS publisher:
-
-```text
-DOCUMENT_EVENT_PUBLISHER=sqs
-DOCUMENT_READY_QUEUE_URL=https://sqs.us-east-1.amazonaws.com/<account-id>/document-ready-prod
-AWS_SQS_ENDPOINT=
-```
-
-Required AWS permissions:
-
-```text
-sqs:SendMessage
-```
-
-Use a dead-letter queue on the consumer side and keep queue names environment-specific, for example:
-
-```text
-document-ready-dev
-document-ready-staging
-document-ready-prod
-```
-
-### Service-to-Service Contract
-
-The Embedding Service depends on these endpoints:
-
-```text
-GET /documents/{id}
-GET /documents/{id}/chunks?page=0&size=200
-GET /documents/{id}/status
-```
-
-Keep this service reachable from `rag-embedding-service` through an internal service DNS name or internal load balancer.
-
-### Production Example
-
-```text
-SPRING_PROFILES_ACTIVE=prod
-SERVER_PORT=8080
-
-DATABASE_URL=jdbc:postgresql://document-processing-db.prod.internal:5432/document_processing?options=-c%20TimeZone=UTC
-DATABASE_USERNAME=<from-secret>
-DATABASE_PASSWORD=<from-secret>
-
-AWS_REGION=us-east-1
-AWS_S3_BUCKET=documents-prod
-AWS_S3_ENDPOINT=
-AWS_S3_PATH_STYLE_ACCESS_ENABLED=false
-
-DOCUMENT_EVENT_PUBLISHER=sqs
-AWS_SQS_ENDPOINT=
-DOCUMENT_READY_QUEUE_URL=https://sqs.us-east-1.amazonaws.com/<account-id>/document-ready-prod
-
-PROCESSING_CORE_POOL_SIZE=4
-PROCESSING_MAX_POOL_SIZE=8
-PROCESSING_QUEUE_CAPACITY=500
-```
-
-AWS credentials should come from the hosting platform IAM role, not from hardcoded access keys.
 
 ## Chunking Strategies
 
@@ -381,35 +317,6 @@ Recommended production path:
 3. Add structure-aware PDF extraction for headings, tables, page numbers, and sections.
 4. Add semantic chunking only if retrieval evaluation shows rule-based chunking is not enough.
 
-## Run Locally
-
-Start PostgreSQL and provide AWS/S3-compatible credentials through the normal AWS SDK credential chain.
-
-Run tests:
-
-```bash
-./mvnw test
-```
-
-Run the service:
-
-```bash
-./mvnw spring-boot:run
-```
-
-On Windows:
-
-```powershell
-.\mvnw.cmd test
-.\mvnw.cmd spring-boot:run
-```
-
-Health endpoint:
-
-```http
-GET /actuator/health
-```
-
 ## Error Handling
 
 The API returns RFC 9457-style Problem Details responses.
@@ -421,19 +328,61 @@ Examples:
 - `422 Unprocessable Entity`: processing-specific failure.
 - `500 Internal Server Error`: unexpected server error with a generic external message and detailed internal logs.
 
-## Production Readiness Checklist
+## Troubleshooting
 
-Before deploying this as a large-platform service, complete these items:
+| What you see | What to check |
+| --- | --- |
+| `Connection to localhost:5433 refused` | The database is not running: `docker compose up -d document-processing-db` |
+| `Unable to load credentials from any of the providers` | Set `AWS_ACCESS_KEY_ID=test` and `AWS_SECRET_ACCESS_KEY=test` for LocalStack |
+| `QueueDoesNotExist` | LocalStack's init script did not run. Check `docker compose logs localstack` for the `created queue` lines. On Windows, make sure the script has LF line endings |
+| Upload succeeds but nothing appears here | Check `SQS_LISTENER_ENABLED=true` and `DOCUMENT_UPLOADED_QUEUE_URL`, then look for the message in `document-uploaded-dlq` |
+| Status stays `READY` and never becomes `INDEXED` | The embedding service has not finished. Check its logs, Ollama, and `document-ready-dlq` |
+| `FAILED` with `NoSuchKey` | The bucket or key in the message does not exist. Check `AWS_S3_BUCKET` matches the upload service |
+| `Flyway ... validate failed` | The database has an older or edited schema. Locally, reset it with `docker compose down -v` (this deletes local data) |
+| `404` on `/api/v1/documents/...` | The API has no `/api/v1` prefix. Use `/documents/{id}` |
+| `port is already allocated` from `docker compose up` | Another stack (the parent's, or another service's) already uses 4566 or 5433. Stop it with `docker compose down` in that folder |
 
-- Add Flyway or Liquibase migrations and disable schema mutation in production.
-- Implement a durable queue for processing requests if multiple service instances are used.
-- Replace `NoOpDocumentEventPublisher` with a real event publisher.
-- Add retry policy with max attempts and dead-letter handling.
-- Add stuck-document reconciliation for worker crashes.
-- Add S3 object metadata validation before download.
-- Enforce tenant and authorization rules.
-- Add API idempotency semantics for duplicate checksums and duplicate submissions.
-- Add integration tests for controller, database, S3-compatible storage, and real PDFs.
-- Add metrics for accepted jobs, failed jobs, processing duration, chunk count, queue saturation, and PDF extraction failures.
-- Add dashboards and alerts.
-- Add OpenAPI documentation.
+See how many messages are stuck in a dead-letter queue (run from this folder or the parent folder):
+
+```bash
+docker compose exec localstack awslocal sqs get-queue-attributes \
+  --queue-url http://localhost:4566/000000000000/document-uploaded-dlq \
+  --attribute-names ApproximateNumberOfMessages
+```
+
+## Higher environments
+
+Run with `SPRING_PROFILES_ACTIVE=prod`. The `prod` profile has no local defaults.
+
+```text
+SPRING_PROFILES_ACTIVE=prod
+DATABASE_URL=jdbc:postgresql://document-processing-db.prod.internal:5432/document_processing?options=-c%20TimeZone=UTC
+DATABASE_USERNAME=<from a secret>
+DATABASE_PASSWORD=<from a secret>
+AWS_REGION=us-east-1
+AWS_S3_BUCKET=documents-prod
+DOCUMENT_UPLOADED_QUEUE_URL=https://sqs.us-east-1.amazonaws.com/<account-id>/document-uploaded
+DOCUMENT_READY_QUEUE_URL=https://sqs.us-east-1.amazonaws.com/<account-id>/document-ready
+EMBEDDING_CREATED_QUEUE_URL=https://sqs.us-east-1.amazonaws.com/<account-id>/embedding-created
+PROCESSING_CORE_POOL_SIZE=4
+PROCESSING_MAX_POOL_SIZE=8
+PROCESSING_QUEUE_CAPACITY=500
+```
+
+- Leave `AWS_S3_ENDPOINT` and `AWS_SQS_ENDPOINT` unset and set
+  `AWS_S3_PATH_STYLE_ACCESS_ENABLED=false`.
+- Use an IAM role. Permissions: `s3:GetObject` and `s3:HeadObject` on the bucket;
+  `sqs:ReceiveMessage`, `sqs:DeleteMessage` and `sqs:ChangeMessageVisibility` on
+  `document-uploaded` and `embedding-created`; `sqs:SendMessage` on `document-ready`.
+- Give each queue a dead-letter queue with a redrive policy, and keep queue names per
+  environment (for example `document-ready-staging`).
+- Use a managed PostgreSQL with backups and TLS. Flyway applies migrations on startup.
+- `rag-embedding-service` calls `GET /documents/{id}` and `GET /documents/{id}/chunks`, so keep
+  this service reachable from it on an internal address.
+
+## Still to do
+
+- Reconcile documents left in a middle status (for example `CHUNKING`) after a crash.
+- Integration tests against PostgreSQL and LocalStack with Testcontainers.
+- Authentication on the REST API.
+- Dashboards and alerts for failures, queue depth and processing time.

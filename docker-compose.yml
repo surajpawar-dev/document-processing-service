@@ -1,0 +1,91 @@
+# Runs rag-document-processing-service on its own, with only the infrastructure it needs.
+#
+#   docker compose up -d                  LocalStack (S3 + SQS) and PostgreSQL, for running the
+#                                         service from your IDE or ./mvnw with the local profile
+#   docker compose --profile app up -d    the same, plus the service itself in a container
+#
+# Without the upload service, put a PDF in the bucket yourself and send a document-uploaded
+# message or call POST /documents/process (see README.md). document-ready messages wait on their
+# queue because the embedding service is not running here. Stop the parent platform first: both
+# use the same host ports.
+name: rag-document-processing-service
+
+# Spring Boot readiness probe without needing curl in the image.
+x-spring-healthcheck: &spring-healthcheck
+  test:
+    - CMD-SHELL
+    - >-
+      bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 &&
+      printf "GET /actuator/health/readiness HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3 &&
+      grep -q "\"status\":\"UP\"" <&3'
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 30s
+
+services:
+  localstack:
+    image: localstack/localstack:3
+    environment:
+      SERVICES: s3,sqs
+      AWS_DEFAULT_REGION: us-east-1
+      DEBUG: "0"
+    ports:
+      - "4566:4566"
+    volumes:
+      # Creates the documents bucket and the SQS queues with their dead-letter queues.
+      - "./localstack/init/ready.d:/etc/localstack/init/ready.d"
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal sqs get-queue-url --queue-name embedding-created >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  document-processing-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: document_processing
+      POSTGRES_USER: document_processing
+      POSTGRES_PASSWORD: document_processing
+    ports:
+      - "5433:5432"
+    volumes:
+      - "document-processing-db-data:/var/lib/postgresql/data"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U document_processing -d document_processing"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rag-document-processing-service:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      localstack:
+        condition: service_healthy
+      document-processing-db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SERVER_PORT: 8080
+      DATABASE_URL: jdbc:postgresql://document-processing-db:5432/document_processing?options=-c%20TimeZone=UTC
+      DATABASE_USERNAME: document_processing
+      DATABASE_PASSWORD: document_processing
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: us-east-1
+      AWS_S3_BUCKET: documents
+      AWS_S3_ENDPOINT: http://localstack:4566
+      AWS_S3_PATH_STYLE_ACCESS_ENABLED: "true"
+      AWS_SQS_ENDPOINT: http://localstack:4566
+      SQS_LISTENER_ENABLED: "true"
+      DOCUMENT_EVENT_PUBLISHER: sqs
+      DOCUMENT_UPLOADED_QUEUE_URL: http://localstack:4566/000000000000/document-uploaded
+      DOCUMENT_READY_QUEUE_URL: http://localstack:4566/000000000000/document-ready
+      EMBEDDING_CREATED_QUEUE_URL: http://localstack:4566/000000000000/embedding-created
+    ports:
+      - "8081:8080"
+    healthcheck: *spring-healthcheck
+
+volumes:
+  document-processing-db-data:
