@@ -47,6 +47,95 @@ reason stored on the document.
 At runtime it also needs the S3 bucket the upload service writes to and the three SQS queues
 above (LocalStack locally).
 
+## Required configuration
+
+Everything this service needs from outside, where it comes from on your machine, and what to
+create in a real AWS account.
+
+| Resource | Default name | Locally | In AWS (dev, staging, prod) |
+| --- | --- | --- | --- |
+| S3 bucket (read only) | `documents` | Created by LocalStack's init script | The bucket the upload service writes to. This service only reads from it |
+| SQS queue, consumed | `document-uploaded` (+ `-dlq`) | Created by the init script | Created with the upload service. This service reads it |
+| SQS queue, published | `document-ready` (+ `-dlq`) | Created by the init script | Create it with a dead-letter queue (below). The embedding service reads it |
+| SQS queue, consumed | `embedding-created` (+ `-dlq`) | Created by the init script | Create it with a dead-letter queue (below). The embedding service writes it |
+| PostgreSQL 16 database | `document_processing` | The `document-processing-db` container on port 5433 | An empty database and a user that owns it (Amazon RDS or Aurora PostgreSQL). Flyway creates the tables on startup |
+| AWS credentials | none | `test` / `test` (LocalStack accepts anything) | An IAM role on the service (ECS task role, EKS IRSA or EC2 instance profile) |
+
+Give each consumed queue a visibility timeout longer than the longest document's processing
+time (the init script uses 300 seconds).
+
+### Environment variables you must set
+
+| Variable | Locally | In AWS | Meaning |
+| --- | --- | --- | --- |
+| `SPRING_PROFILES_ACTIVE` | optional (`local`) | **required**: `prod` | Picks the settings profile |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | **required**: `test` / `test` | not set (the IAM role is used) | AWS credentials |
+| `AWS_REGION` | optional (`us-east-1`) | **required** | Region of the bucket and queues |
+| `AWS_S3_BUCKET` | optional (`documents`) | **required** | Same bucket as the upload service |
+| `DATABASE_URL` | optional (port 5433) | **required** | JDBC URL, like `jdbc:postgresql://<host>:5432/document_processing?options=-c%20TimeZone=UTC` |
+| `DATABASE_USERNAME` / `DATABASE_PASSWORD` | optional | **required** (from a secret) | Database login |
+| `DOCUMENT_UPLOADED_QUEUE_URL` | optional (LocalStack URL) | **required** | Queue it reads uploads from |
+| `DOCUMENT_READY_QUEUE_URL` | optional (LocalStack URL) | **required** | Queue it sends ready documents to |
+| `EMBEDDING_CREATED_QUEUE_URL` | optional (LocalStack URL) | **required** | Queue it reads indexing results from |
+| `AWS_S3_ENDPOINT` / `AWS_SQS_ENDPOINT` | LocalStack URL | **leave empty** | Endpoint overrides, for LocalStack only |
+
+Queue URLs look like `https://sqs.<region>.amazonaws.com/<account-id>/<queue-name>`. Everything
+else in [Configuration](#configuration) has a working default.
+
+### Create the AWS resources
+
+The bucket and `document-uploaded` come from the upload service's setup. Create the other two
+queues with their dead-letter queues (AWS CLI, signed in to the target account):
+
+```bash
+create_queue_with_dlq() {
+  DLQ_URL=$(aws sqs create-queue --queue-name "$1-dlq" --query QueueUrl --output text)
+  DLQ_ARN=$(aws sqs get-queue-attributes --queue-url "$DLQ_URL" --attribute-names QueueArn \
+    --query Attributes.QueueArn --output text)
+  aws sqs create-queue --queue-name "$1" --attributes "{\"VisibilityTimeout\":\"300\",
+    \"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"$DLQ_ARN\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}"
+}
+create_queue_with_dlq document-ready
+create_queue_with_dlq embedding-created
+```
+
+Database, as the PostgreSQL admin user:
+
+```sql
+CREATE USER document_processing WITH PASSWORD '<strong password>';
+CREATE DATABASE document_processing OWNER document_processing;
+```
+
+The parent repository's README has one script that creates the resources for all services.
+
+IAM policy for this service's role (replace the region and account id):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::documents/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility"],
+      "Resource": [
+        "arn:aws:sqs:us-east-1:<account-id>:document-uploaded",
+        "arn:aws:sqs:us-east-1:<account-id>:embedding-created"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:us-east-1:<account-id>:document-ready"
+    }
+  ]
+}
+```
+
 ## Quick start
 
 ### Option 1: run the whole platform (recommended)
@@ -371,9 +460,7 @@ PROCESSING_QUEUE_CAPACITY=500
 
 - Leave `AWS_S3_ENDPOINT` and `AWS_SQS_ENDPOINT` unset and set
   `AWS_S3_PATH_STYLE_ACCESS_ENABLED=false`.
-- Use an IAM role. Permissions: `s3:GetObject` and `s3:HeadObject` on the bucket;
-  `sqs:ReceiveMessage`, `sqs:DeleteMessage` and `sqs:ChangeMessageVisibility` on
-  `document-uploaded` and `embedding-created`; `sqs:SendMessage` on `document-ready`.
+- Use an IAM role, with the permissions under [Required configuration](#required-configuration).
 - Give each queue a dead-letter queue with a redrive policy, and keep queue names per
   environment (for example `document-ready-staging`).
 - Use a managed PostgreSQL with backups and TLS. Flyway applies migrations on startup.
