@@ -256,6 +256,13 @@ support. `.env` is git-ignored.
 | `OCR_LANGUAGE` | `eng` | Tesseract languages, such as `eng+hin`. Each needs its language pack installed |
 | `OCR_DPI` | `300` | Resolution pages are rendered at before OCR |
 | `OCR_MIN_PAGE_CHARACTERS` | `20` | A page with less text than this is read with OCR |
+| `LIVE_EVENTS_ENABLED` | `true` | Send live processing progress at `GET /documents/events` |
+| `LIVE_EVENTS_TRANSPORT` | `auto` | How changes reach every instance: `postgres` (LISTEN/NOTIFY, so any instance can serve the stream), `local` (one instance only), or `auto` (Postgres when the database is Postgres) |
+| `LIVE_EVENTS_CHANNEL` | `document_status` | The Postgres channel. Lower case letters, digits and `_` only |
+| `LIVE_EVENTS_HEARTBEAT` | `PT25S` | How often an idle stream gets a keep-alive, so proxies keep it open |
+| `LIVE_EVENTS_STREAM_TIMEOUT` | `PT30M` | How long a stream stays open before the browser opens a new one |
+| `LIVE_EVENTS_MAX_STREAMS` | `1000` | Open streams allowed on one instance |
+| `LIVE_EVENTS_MAX_STREAMS_PER_PERSON` | `5` | Open streams allowed for one person on one instance, such as several tabs |
 | `OCR_MAX_PAGES` | `100` | Most pages of one document read with OCR |
 | `OCR_PAGE_TIMEOUT` | `PT1M` | Time limit for one page |
 | `PDF_MAX_FILE_SIZE_BYTES` | `52428800` (50 MB) | Largest PDF it will process |
@@ -443,6 +450,33 @@ POST /documents/{id}/reprocess
 
 Resets the existing document, deletes old chunks, and starts background processing again using the same source bucket/key/checksum.
 
+### Follow processing live
+
+```http
+GET /documents/events
+Accept: text/event-stream
+```
+
+A server-sent event stream of status changes for the caller's own documents (every document for
+the service account). It opens with a `ready` event, then sends a `status` event at each step:
+
+```text
+event: status
+id: 6f1c...:CHUNKING
+data: {"documentId":"6f1c...","fileName":"handbook.pdf","status":"CHUNKING","progress":50,"chunkCount":null,"failureReason":null,"changedAt":"2026-12-31T10:15:02Z"}
+```
+
+`progress` runs from 0 to 100 and is 100 for both `INDEXED` and `FAILED`. An idle stream gets a
+keep-alive comment every `LIVE_EVENTS_HEARTBEAT`. Each change is sent once, so a client that
+reconnects should load the list again to catch anything it missed; the UI does this.
+
+With several instances, each change goes out through Postgres `NOTIFY`, so a browser gets it
+whichever instance holds its stream. Proxies in front of the service must not buffer the
+response; the service sends `X-Accel-Buffering: no` for nginx.
+
+Errors: `404 LIVE_EVENTS_OFF` when turned off, `429 TOO_MANY_LIVE_STREAMS` when the limits are
+reached.
+
 ## Chunking Strategies
 
 The service currently supports three deterministic chunking strategies.
@@ -519,7 +553,7 @@ Examples:
   and login checks are left out. Each queue message gets its own span and timer, `rag.sqs.message`, tagged with the queue.
 - **Logs:** each log line shows `[traceId-spanId]`.
 - **Metrics:** Prometheus metrics are at `/actuator/prometheus`, with a latency histogram for
-  every endpoint.
+  every endpoint. `documents.live.streams` is the number of open live progress streams.
 
 The platform repo runs Jaeger, Prometheus and a Grafana dashboard with
 `docker compose --profile observability up -d`.

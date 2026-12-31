@@ -14,7 +14,9 @@ public enum ErrorCode implements ApiErrorCode {
     EVENT_PUBLISH_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "Event could not be sent"),
     DOCUMENT_BUSY(HttpStatus.CONFLICT, "Document is still being processed"),
     COLLECTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Collection not found"),
-    COLLECTION_NAME_TAKEN(HttpStatus.CONFLICT, "A collection with this name already exists");
+    COLLECTION_NAME_TAKEN(HttpStatus.CONFLICT, "A collection with this name already exists"),
+    LIVE_EVENTS_OFF(HttpStatus.NOT_FOUND, "Live progress is turned off"),
+    TOO_MANY_LIVE_STREAMS(HttpStatus.TOO_MANY_REQUESTS, "Too many live progress streams are open");
 
     private final HttpStatus status;
     private final String title;

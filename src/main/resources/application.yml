@@ -110,6 +110,14 @@ app:
     max-chunk-size: ${CHUNKING_MAX_SIZE:1000}
     overlap-size: ${CHUNKING_OVERLAP_SIZE:200}
     min-chunk-size: ${CHUNKING_MIN_SIZE:200}
+  live-events:
+    enabled: ${LIVE_EVENTS_ENABLED:true}
+    transport: ${LIVE_EVENTS_TRANSPORT:auto}
+    channel: ${LIVE_EVENTS_CHANNEL:document_status}
+    heartbeat: ${LIVE_EVENTS_HEARTBEAT:PT25S}
+    stream-timeout: ${LIVE_EVENTS_STREAM_TIMEOUT:PT30M}
+    max-streams: ${LIVE_EVENTS_MAX_STREAMS:1000}
+    max-streams-per-person: ${LIVE_EVENTS_MAX_STREAMS_PER_PERSON:5}
   ocr:
     enabled: ${OCR_ENABLED:true}
     command: ${OCR_COMMAND:tesseract}

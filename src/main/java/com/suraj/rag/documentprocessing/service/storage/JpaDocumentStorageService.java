@@ -14,14 +14,17 @@ import com.suraj.rag.documentprocessing.repository.ChunkRepository;
 import com.suraj.rag.documentprocessing.repository.DocumentRepository;
 import com.suraj.rag.documentprocessing.repository.ProcessingHistoryRepository;
 import com.suraj.rag.documentprocessing.service.chunker.TextChunk;
+import com.suraj.rag.documentprocessing.service.live.DocumentStatusChange;
 import com.suraj.rag.documentprocessing.service.metadata.MetadataGenerator;
 import jakarta.transaction.Transactional;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -32,6 +35,8 @@ public class JpaDocumentStorageService implements DocumentStorageService {
     private final ChunkRepository chunkRepository;
     private final ProcessingHistoryRepository processingHistoryRepository;
     private final MetadataGenerator metadataGenerator;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
 
     @Override
     @Transactional
@@ -53,6 +58,7 @@ public class JpaDocumentStorageService implements DocumentStorageService {
             var saved = documentRepository.save(document);
             addHistory(
                     saved, DocumentProcessingStatus.RECEIVED, ApplicationConstants.STATUS_RECEIVED);
+            announce(saved);
             return saved;
         } catch (RuntimeException ex) {
             throw new StorageException("Unable to create document record", ex);
@@ -80,7 +86,7 @@ public class JpaDocumentStorageService implements DocumentStorageService {
             document.setFailureReason(message);
         }
         addHistory(document, status, message);
-        return documentRepository.save(document);
+        return announce(documentRepository.save(document));
     }
 
     @Override
@@ -105,7 +111,7 @@ public class JpaDocumentStorageService implements DocumentStorageService {
         document.setChunkCount(0);
         addHistory(
                 document, DocumentProcessingStatus.RECEIVED, ApplicationConstants.STATUS_RECEIVED);
-        return documentRepository.save(document);
+        return announce(documentRepository.save(document));
     }
 
     @Override
@@ -137,6 +143,12 @@ public class JpaDocumentStorageService implements DocumentStorageService {
         entity.setParentChunkId(metadata.parentChunkId());
         entity.setMetadata(metadata.metadata());
         return entity;
+    }
+
+    /** Tells open progress streams about the new status once the change is saved. */
+    private Document announce(Document document) {
+        events.publishEvent(DocumentStatusChange.of(document, clock.instant()));
+        return document;
     }
 
     private void addHistory(Document document, DocumentProcessingStatus status, String message) {

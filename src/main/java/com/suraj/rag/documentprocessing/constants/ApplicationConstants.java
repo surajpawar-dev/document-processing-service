@@ -6,6 +6,7 @@ public final class ApplicationConstants {
     public static final String PROCESS = "/process";
     public static final String DOCUMENT_BY_ID = "/{id}";
     public static final String DOCUMENT_STATUS = "/{id}/status";
+    public static final String DOCUMENT_EVENTS = "/events";
     public static final String DOCUMENT_CHUNKS = "/{id}/chunks";
     public static final String DOCUMENT_REPROCESS = "/{id}/reprocess";
 
