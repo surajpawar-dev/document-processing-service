@@ -1,6 +1,8 @@
 package com.suraj.rag.documentprocessing.properties;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.Setter;
@@ -35,5 +37,20 @@ public class AwsProperties {
         private String endpoint;
 
         private String documentReadyQueueUrl;
+
+        /** Queue the upload service publishes to when a file has been stored. */
+        private String documentUploadedQueueUrl;
+
+        /** Queue the embedding service publishes to when a document's vectors are stored. */
+        private String embeddingCreatedQueueUrl;
+
+        /** Turns the SQS pollers on. Off by default so the service can run without SQS. */
+        private boolean listenerEnabled;
+
+        @Min(1) @Max(10) private int maxMessages = 5;
+
+        @Min(0) @Max(20) private int waitTimeSeconds = 10;
+
+        @Min(1) private int visibilityTimeoutSeconds = 120;
     }
 }

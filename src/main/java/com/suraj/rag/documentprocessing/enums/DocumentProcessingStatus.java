@@ -8,5 +8,6 @@ public enum DocumentProcessingStatus {
     METADATA_GENERATION,
     STORING,
     READY,
+    INDEXED,
     FAILED
 }

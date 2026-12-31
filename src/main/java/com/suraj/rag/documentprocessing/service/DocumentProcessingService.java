@@ -19,4 +19,7 @@ public interface DocumentProcessingService {
     PagedResponse<ChunkResponse> getChunks(UUID documentId, Pageable pageable);
 
     DocumentResponse reprocess(UUID documentId);
+
+    /** Marks a READY document as INDEXED once its embeddings are stored. */
+    void markIndexed(UUID documentId);
 }
