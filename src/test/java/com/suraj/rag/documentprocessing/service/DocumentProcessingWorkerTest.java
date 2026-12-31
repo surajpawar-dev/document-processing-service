@@ -20,6 +20,7 @@ import com.suraj.rag.documentprocessing.enums.DocumentFormat;
 import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
 import com.suraj.rag.documentprocessing.exception.DocumentReadException;
 import com.suraj.rag.documentprocessing.properties.ChunkingProperties;
+import com.suraj.rag.documentprocessing.service.chunker.ChunkPageLocator;
 import com.suraj.rag.documentprocessing.service.chunker.ChunkingStrategy;
 import com.suraj.rag.documentprocessing.service.chunker.ChunkingStrategyResolver;
 import com.suraj.rag.documentprocessing.service.chunker.TextChunk;
@@ -67,6 +68,7 @@ class DocumentProcessingWorkerTest {
                         cleaner,
                         new ChunkingStrategyResolver(List.of(strategy)),
                         chunking,
+                        new ChunkPageLocator(),
                         storage,
                         completion);
     }

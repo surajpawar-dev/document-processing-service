@@ -8,6 +8,7 @@ import com.suraj.rag.documentprocessing.enums.DocumentFormat;
 import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
 import com.suraj.rag.documentprocessing.exception.DocumentReadException;
 import com.suraj.rag.documentprocessing.properties.ChunkingProperties;
+import com.suraj.rag.documentprocessing.service.chunker.ChunkPageLocator;
 import com.suraj.rag.documentprocessing.service.chunker.ChunkingStrategyResolver;
 import com.suraj.rag.documentprocessing.service.cleaner.TextCleaner;
 import com.suraj.rag.documentprocessing.service.reader.DocumentReadContext;
@@ -34,6 +35,7 @@ public class DocumentProcessingWorker {
     private final TextCleaner textCleaner;
     private final ChunkingStrategyResolver chunkingStrategyResolver;
     private final ChunkingProperties chunkingProperties;
+    private final ChunkPageLocator chunkPageLocator;
     private final DocumentStorageService storageService;
     private final DocumentReadyCompletion readyCompletion;
 
@@ -83,9 +85,11 @@ public class DocumentProcessingWorker {
                 DocumentProcessingStatus.CHUNKING,
                 ApplicationConstants.STATUS_CHUNKING);
         var chunks =
-                chunkingStrategyResolver
-                        .resolve(chunkingProperties.getStrategy())
-                        .chunk(cleanedDocument);
+                chunkPageLocator.withPages(
+                        cleanedDocument,
+                        chunkingStrategyResolver
+                                .resolve(chunkingProperties.getStrategy())
+                                .chunk(cleanedDocument));
 
         storageService.updateStatus(
                 documentId, DocumentProcessingStatus.STORING, ApplicationConstants.STATUS_STORING);

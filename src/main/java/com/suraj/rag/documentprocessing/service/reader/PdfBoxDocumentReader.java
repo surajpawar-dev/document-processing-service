@@ -4,6 +4,7 @@ import com.suraj.rag.documentprocessing.constants.ApplicationConstants;
 import com.suraj.rag.documentprocessing.enums.DocumentFormat;
 import com.suraj.rag.documentprocessing.exception.DocumentReadException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 public class PdfBoxDocumentReader implements DocumentReader {
 
     private static final Logger log = LoggerFactory.getLogger(PdfBoxDocumentReader.class);
+    private static final String PAGE_SEPARATOR = "\f";
 
     @Override
     public Set<DocumentFormat> formats() {
@@ -30,13 +32,20 @@ public class PdfBoxDocumentReader implements DocumentReader {
             String sourceKey = context.sourceKey();
             log.info("Extracting PDF text sourceBucket={} sourceKey={}", sourceBucket, sourceKey);
             var stripper = new PDFTextStripper();
-            var text = stripper.getText(document);
+            int pageCount = document.getNumberOfPages();
+            var pages = new ArrayList<ReadPage>(pageCount);
+            for (int pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
+                stripper.setStartPage(pageNumber);
+                stripper.setEndPage(pageNumber);
+                pages.add(new ReadPage(pageNumber, stripper.getText(document), Map.of()));
+            }
+            var text = String.join(PAGE_SEPARATOR, pages.stream().map(ReadPage::text).toList());
             return new ReadDocument(
                     text,
-                    List.of(),
+                    List.copyOf(pages),
                     Map.of(
                             ApplicationConstants.METADATA_PAGE_COUNT,
-                            document.getNumberOfPages(),
+                            pageCount,
                             ApplicationConstants.METADATA_FORMAT,
                             DocumentFormat.PDF.name()));
         } catch (Exception ex) {

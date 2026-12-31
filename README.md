@@ -18,6 +18,10 @@ The reader is picked from the file's extension:
 | Markdown | `.md`, `.markdown` | UTF-8, kept as written |
 | HTML | `.html`, `.htm` | The visible text (jsoup), with scripts and styles removed and a new line for each block |
 
+PDFs are read page by page, and each chunk records the page it starts on (`pageNumber`). The page
+travels with the chunk to the search index, so the answer's sources can say "Page 4". Other formats
+have no pages, so their chunks have no page number.
+
 Any other file fails with "Only PDF, Word (.docx), plain text, Markdown and HTML documents are
 supported". The older `.doc` format is not supported.
 
