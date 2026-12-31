@@ -296,6 +296,10 @@ Then check `GET /documents/<documentId>/status` with the id you sent.
 docker build -t rag-document-processing-service .
 ```
 
+Every pull request and every push to `main` runs the same `./mvnw verify` (tests and the
+formatting check) and a Docker image build on GitHub Actions (`.github/workflows/ci.yml`). Run
+`./mvnw spotless:apply` before you push if the formatting check fails.
+
 ## REST API
 
 Health, info and metrics are under `/actuator`.
