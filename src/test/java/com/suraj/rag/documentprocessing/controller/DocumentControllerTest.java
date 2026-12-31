@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.suraj.rag.documentprocessing.config.SecurityConfig;
 import com.suraj.rag.documentprocessing.dto.DocumentResponse;
 import com.suraj.rag.documentprocessing.dto.DocumentStatusResponse;
+import com.suraj.rag.documentprocessing.dto.DocumentUsageResponse;
 import com.suraj.rag.documentprocessing.dto.PagedResponse;
 import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
 import com.suraj.rag.documentprocessing.enums.DocumentSourceType;
@@ -30,6 +31,7 @@ import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService;
 import com.suraj.rag.documentprocessing.service.file.DocumentFile;
 import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
+import com.suraj.rag.documentprocessing.service.usage.DocumentUsageService;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -65,6 +67,8 @@ class DocumentControllerTest {
     @MockitoBean private DocumentFileService fileService;
 
     @MockitoBean private DocumentAccess documentAccess;
+
+    @MockitoBean private DocumentUsageService usageService;
 
     @MockitoBean private JpaMetamodelMappingContext jpaMappingContext;
 
@@ -285,6 +289,16 @@ class DocumentControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.documentIds.length()").value(1))
                 .andExpect(jsonPath("$.documentIds[0]").value(ID.toString()));
+    }
+
+    @Test
+    void theCallersUsageIsReturned() throws Exception {
+        when(usageService.usage()).thenReturn(new DocumentUsageResponse(2, 2_048));
+
+        mvc.perform(get("/documents/usage"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentCount").value(2))
+                .andExpect(jsonPath("$.storageBytes").value(2048));
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.suraj.rag.documentprocessing.constants.ApplicationConstants;
 import com.suraj.rag.documentprocessing.dto.ChunkResponse;
 import com.suraj.rag.documentprocessing.dto.DocumentResponse;
 import com.suraj.rag.documentprocessing.dto.DocumentStatusResponse;
+import com.suraj.rag.documentprocessing.dto.DocumentUsageResponse;
 import com.suraj.rag.documentprocessing.dto.PagedResponse;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
 import com.suraj.rag.documentprocessing.dto.ReadableDocumentsRequest;
@@ -13,6 +14,7 @@ import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService;
 import com.suraj.rag.documentprocessing.service.file.DocumentFile;
 import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
+import com.suraj.rag.documentprocessing.service.usage.DocumentUsageService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -54,6 +56,7 @@ public class DocumentController {
     private final DocumentDeletionService documentDeletionService;
     private final DocumentFileService documentFileService;
     private final DocumentAccess documentAccess;
+    private final DocumentUsageService documentUsageService;
 
     @PostMapping(ApplicationConstants.PROCESS)
     public ResponseEntity<DocumentResponse> process(
@@ -122,6 +125,12 @@ public class DocumentController {
     public ReadableDocumentsResponse readable(
             @Valid @RequestBody ReadableDocumentsRequest request) {
         return new ReadableDocumentsResponse(documentAccess.readable(request.documentIds()));
+    }
+
+    /** How many documents the caller keeps and how much storage their files take. */
+    @GetMapping(ApplicationConstants.DOCUMENT_USAGE)
+    public DocumentUsageResponse usage() {
+        return documentUsageService.usage();
     }
 
     @PostMapping(ApplicationConstants.DOCUMENT_REPROCESS)

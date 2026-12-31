@@ -315,6 +315,7 @@ so only admins and services see them. Upload such a document again to give it an
 | `GET /collections/shared?page=0&size=20` | Collections teammates shared with you, by name, each with `readOnly: true` and the owner's email |
 | `POST /collections/{id}/shares` | Shares your collection with a teammate to read: `{"email": "teammate@example.com"}` |
 | `DELETE /collections/{id}/shares?email=...` | Stops sharing with that teammate. A teammate can use their own email to leave a collection shared with them |
+| `GET /documents/usage` | How many documents you have and the bytes they take: `{"documentCount": 4, "storageBytes": 52428800}`. The upload service asks this to keep you within your storage limit |
 | `POST /documents/readable` | Which of `{"documentIds": [...]}` you may read: your own and those shared with you. The embedding service asks this before a search |
 
 A deleted document leaves every collection it was in.

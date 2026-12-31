@@ -18,6 +18,6 @@ public record DocumentUploadedEvent(
 
     public ProcessDocumentRequest toProcessRequest() {
         return new ProcessDocumentRequest(
-                fileName, s3Bucket, s3Key, checksum, language, documentId, ownerId);
+                fileName, s3Bucket, s3Key, checksum, language, documentId, ownerId, sizeBytes);
     }
 }

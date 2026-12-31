@@ -124,7 +124,8 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
                         document.getChecksum(),
                         document.getLanguage(),
                         document.getId(),
-                        document.getOwnerId());
+                        document.getOwnerId(),
+                        document.getSizeBytes());
         log.info("Document reprocessing accepted documentId={}", document.getId());
         documentProcessingWorker.processAsync(document.getId(), request);
         return documentMapper.toResponse(document);

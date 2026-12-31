@@ -1,6 +1,7 @@
 package com.suraj.rag.documentprocessing.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
@@ -19,15 +20,27 @@ public record ProcessDocumentRequest(
         @NotBlank @Size(max = 128) String checksum,
         @Size(max = 32) String language,
         UUID documentId,
-        @Size(max = 255) String ownerId) {
+        @Size(max = 255) String ownerId,
+        @PositiveOrZero Long sizeBytes) {
 
     public ProcessDocumentRequest(
             String fileName, String s3Bucket, String s3Key, String checksum, String language) {
-        this(fileName, s3Bucket, s3Key, checksum, language, null, null);
+        this(fileName, s3Bucket, s3Key, checksum, language, null, null, null);
+    }
+
+    public ProcessDocumentRequest(
+            String fileName,
+            String s3Bucket,
+            String s3Key,
+            String checksum,
+            String language,
+            UUID documentId,
+            String ownerId) {
+        this(fileName, s3Bucket, s3Key, checksum, language, documentId, ownerId, null);
     }
 
     public ProcessDocumentRequest withOwner(String owner) {
         return new ProcessDocumentRequest(
-                fileName, s3Bucket, s3Key, checksum, language, documentId, owner);
+                fileName, s3Bucket, s3Key, checksum, language, documentId, owner, sizeBytes);
     }
 }

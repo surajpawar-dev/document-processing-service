@@ -44,6 +44,9 @@ public class Document extends BaseEntity {
     @Column(nullable = false)
     private String sourceKey;
 
+    @Column(name = "size_bytes")
+    private Long sizeBytes;
+
     @Column(nullable = false)
     private String checksum;
 

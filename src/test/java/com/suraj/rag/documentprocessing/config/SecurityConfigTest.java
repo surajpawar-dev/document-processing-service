@@ -20,6 +20,7 @@ import com.suraj.rag.documentprocessing.service.DocumentProcessingService;
 import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService;
 import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
+import com.suraj.rag.documentprocessing.service.usage.DocumentUsageService;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,8 @@ class SecurityConfigTest {
     @MockitoBean private DocumentFileService fileService;
 
     @MockitoBean private DocumentAccess documentAccess;
+
+    @MockitoBean private DocumentUsageService usageService;
 
     /** The application class turns on JPA auditing, which a web-only test has no model for. */
     @MockitoBean private JpaMetamodelMappingContext jpaMappingContext;

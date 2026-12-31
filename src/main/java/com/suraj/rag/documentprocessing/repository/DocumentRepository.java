@@ -14,6 +14,14 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
 
     Optional<Document> findByChecksum(String checksum);
 
+    long countByOwnerId(String ownerId);
+
+    @Query("select coalesce(sum(d.sizeBytes), 0) from Document d where d.ownerId = :ownerId")
+    long storageBytes(@Param("ownerId") String ownerId);
+
+    @Query("select coalesce(sum(d.sizeBytes), 0) from Document d")
+    long storageBytes();
+
     Page<Document> findByOwnerId(String ownerId, Pageable pageable);
 
     /**

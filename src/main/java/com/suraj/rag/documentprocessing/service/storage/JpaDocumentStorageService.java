@@ -55,6 +55,7 @@ public class JpaDocumentStorageService implements DocumentStorageService {
             document.setChecksum(request.checksum());
             document.setLanguage(request.language());
             document.setOwnerId(request.ownerId());
+            document.setSizeBytes(request.sizeBytes());
             var saved = documentRepository.save(document);
             addHistory(
                     saved, DocumentProcessingStatus.RECEIVED, ApplicationConstants.STATUS_RECEIVED);

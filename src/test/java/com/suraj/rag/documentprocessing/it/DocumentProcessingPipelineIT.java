@@ -145,6 +145,8 @@ class DocumentProcessingPipelineIT {
 
         send(EMBEDDED_QUEUE, Map.of("documentId", documentId, "status", "READY"));
         awaitStatus(documentId, "INDEXED");
+        assertThat(get("/documents/usage").path("storageBytes").asLong())
+                .isGreaterThanOrEqualTo(1024);
     }
 
     @Test
