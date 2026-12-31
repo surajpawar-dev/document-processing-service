@@ -12,6 +12,9 @@ import com.suraj.rag.documentprocessing.client.s3.S3DocumentClient;
 import com.suraj.rag.documentprocessing.entity.Document;
 import com.suraj.rag.documentprocessing.exception.DocumentNotFoundException;
 import com.suraj.rag.documentprocessing.platform.security.Caller;
+import com.suraj.rag.documentprocessing.repository.CollectionRepository;
+import com.suraj.rag.documentprocessing.repository.DocumentRepository;
+import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -34,7 +37,13 @@ class DocumentFileServiceTest {
     private final DocumentStorageService storageService = mock(DocumentStorageService.class);
     private final S3DocumentClient s3 = mock(S3DocumentClient.class);
     private final DocumentFileService service =
-            new DocumentFileService(storageService, s3, new Caller());
+            new DocumentFileService(
+                    storageService,
+                    s3,
+                    new DocumentAccess(
+                            new Caller(),
+                            mock(CollectionRepository.class),
+                            mock(DocumentRepository.class)));
 
     @AfterEach
     void signOut() {

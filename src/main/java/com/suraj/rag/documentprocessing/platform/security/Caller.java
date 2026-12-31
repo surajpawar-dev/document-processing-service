@@ -2,6 +2,7 @@ package com.suraj.rag.documentprocessing.platform.security;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.security.core.Authentication;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 public class Caller {
 
     public static final String ROLES_CLAIM = "roles";
+    public static final String EMAIL_CLAIM = "email";
     public static final String ROLE_ADMIN = "ADMIN";
     public static final String ROLE_SERVICE = "SERVICE";
 
@@ -25,6 +27,17 @@ public class Caller {
     /** The signed-in person's id, when the call carries a person's token. */
     public Optional<String> id() {
         return token().map(token -> token.getToken().getSubject());
+    }
+
+    /**
+     * The signed-in person's email in lower case, used to find what teammates shared with them.
+     * Empty for other services and while login is off.
+     */
+    public Optional<String> email() {
+        return token().filter(token -> !roles(token).contains(ROLE_SERVICE))
+                .map(token -> token.getToken().getClaimAsString(EMAIL_CLAIM))
+                .filter(email -> !email.isBlank())
+                .map(email -> email.strip().toLowerCase(Locale.ROOT));
     }
 
     /**

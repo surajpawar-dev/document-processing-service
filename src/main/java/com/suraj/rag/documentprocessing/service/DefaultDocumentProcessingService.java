@@ -13,6 +13,7 @@ import com.suraj.rag.documentprocessing.mapper.DocumentMapper;
 import com.suraj.rag.documentprocessing.platform.security.Caller;
 import com.suraj.rag.documentprocessing.repository.ChunkRepository;
 import com.suraj.rag.documentprocessing.repository.DocumentRepository;
+import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import com.suraj.rag.documentprocessing.validation.DocumentRequestValidator;
 import java.util.UUID;
@@ -39,6 +40,7 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
     private final DocumentRequestValidator requestValidator;
     private final DocumentProcessingWorker documentProcessingWorker;
     private final Caller caller;
+    private final DocumentAccess documentAccess;
 
     @Override
     public DocumentResponse process(ProcessDocumentRequest submitted) {
@@ -68,7 +70,7 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
 
     @Override
     public DocumentResponse getDocument(UUID documentId) {
-        return documentMapper.toResponse(visibleDocument(documentId));
+        return documentMapper.toResponse(readableDocument(documentId));
     }
 
     @Override
@@ -82,12 +84,12 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
 
     @Override
     public DocumentStatusResponse getStatus(UUID documentId) {
-        return documentMapper.toStatusResponse(visibleDocument(documentId));
+        return documentMapper.toStatusResponse(readableDocument(documentId));
     }
 
     @Override
     public PagedResponse<ChunkResponse> getChunks(UUID documentId, Pageable pageable) {
-        String ownerId = visibleDocument(documentId).getOwnerId();
+        String ownerId = readableDocument(documentId).getOwnerId();
         var chunks =
                 chunkRepository
                         .findByDocumentId(documentId, pageable)
@@ -98,7 +100,7 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
     @Override
     public PagedResponse<ChunkResponse> getPageChunks(
             UUID documentId, int pageNumber, Pageable pageable) {
-        String ownerId = visibleDocument(documentId).getOwnerId();
+        String ownerId = readableDocument(documentId).getOwnerId();
         var chunks =
                 chunkRepository
                         .findByDocumentIdAndPageNumber(documentId, pageNumber, pageable)
@@ -129,9 +131,18 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
     }
 
     /**
-     * A document the caller may see. Someone else's document is reported as not found, so ids
-     * cannot be probed.
+     * A document the caller may read, their own or one shared with them through a collection.
+     * Anyone else's document is reported as not found, so ids cannot be probed.
      */
+    private Document readableDocument(UUID documentId) {
+        Document document = storageService.getDocument(documentId);
+        if (!documentAccess.canRead(document)) {
+            throw new DocumentNotFoundException(documentId);
+        }
+        return document;
+    }
+
+    /** A document the caller owns, or may see all of; a shared one is only for reading. */
     private Document visibleDocument(UUID documentId) {
         Document document = storageService.getDocument(documentId);
         if (!caller.canSee(document.getOwnerId())) {

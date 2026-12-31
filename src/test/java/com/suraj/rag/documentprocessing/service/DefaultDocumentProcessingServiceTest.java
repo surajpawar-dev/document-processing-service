@@ -17,7 +17,9 @@ import com.suraj.rag.documentprocessing.exception.DocumentNotFoundException;
 import com.suraj.rag.documentprocessing.mapper.DocumentMapper;
 import com.suraj.rag.documentprocessing.platform.security.Caller;
 import com.suraj.rag.documentprocessing.repository.ChunkRepository;
+import com.suraj.rag.documentprocessing.repository.CollectionRepository;
 import com.suraj.rag.documentprocessing.repository.DocumentRepository;
+import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import com.suraj.rag.documentprocessing.validation.DocumentRequestValidator;
 import java.util.List;
@@ -48,7 +50,9 @@ class DefaultDocumentProcessingServiceTest {
                     new DocumentMapper(),
                     new DocumentRequestValidator(),
                     worker,
-                    new Caller());
+                    new Caller(),
+                    new DocumentAccess(
+                            new Caller(), mock(CollectionRepository.class), documentRepository));
 
     @AfterEach
     void signOut() {

@@ -6,7 +6,10 @@ import com.suraj.rag.documentprocessing.dto.DocumentResponse;
 import com.suraj.rag.documentprocessing.dto.DocumentStatusResponse;
 import com.suraj.rag.documentprocessing.dto.PagedResponse;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
+import com.suraj.rag.documentprocessing.dto.ReadableDocumentsRequest;
+import com.suraj.rag.documentprocessing.dto.ReadableDocumentsResponse;
 import com.suraj.rag.documentprocessing.service.DocumentProcessingService;
+import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService;
 import com.suraj.rag.documentprocessing.service.file.DocumentFile;
 import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
@@ -50,6 +53,7 @@ public class DocumentController {
     private final DocumentProcessingService documentProcessingService;
     private final DocumentDeletionService documentDeletionService;
     private final DocumentFileService documentFileService;
+    private final DocumentAccess documentAccess;
 
     @PostMapping(ApplicationConstants.PROCESS)
     public ResponseEntity<DocumentResponse> process(
@@ -108,6 +112,16 @@ public class DocumentController {
                 .header(CONTENT_SECURITY_POLICY, SANDBOXED)
                 .header(CONTENT_TYPE_OPTIONS, NO_SNIFF)
                 .body(new InputStreamResource(file.content()));
+    }
+
+    /**
+     * Which of these documents the caller may read: their own and those shared with them through a
+     * collection. The search checks this before searching documents it was asked to limit to.
+     */
+    @PostMapping(ApplicationConstants.READABLE_DOCUMENTS)
+    public ReadableDocumentsResponse readable(
+            @Valid @RequestBody ReadableDocumentsRequest request) {
+        return new ReadableDocumentsResponse(documentAccess.readable(request.documentIds()));
     }
 
     @PostMapping(ApplicationConstants.DOCUMENT_REPROCESS)

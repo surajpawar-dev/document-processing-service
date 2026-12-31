@@ -17,6 +17,7 @@ import com.suraj.rag.documentprocessing.platform.config.PlatformWebConfig;
 import com.suraj.rag.documentprocessing.platform.security.ProblemSecurityHandlers;
 import com.suraj.rag.documentprocessing.properties.JwtSecurityProperties;
 import com.suraj.rag.documentprocessing.service.DocumentProcessingService;
+import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService;
 import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
 import java.util.List;
@@ -50,6 +51,8 @@ class SecurityConfigTest {
     @MockitoBean private DocumentDeletionService deletionService;
 
     @MockitoBean private DocumentFileService fileService;
+
+    @MockitoBean private DocumentAccess documentAccess;
 
     /** The application class turns on JPA auditing, which a web-only test has no model for. */
     @MockitoBean private JpaMetamodelMappingContext jpaMappingContext;

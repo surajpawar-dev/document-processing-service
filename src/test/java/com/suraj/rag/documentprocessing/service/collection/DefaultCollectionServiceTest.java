@@ -10,10 +10,12 @@ import static org.mockito.Mockito.when;
 
 import com.suraj.rag.documentprocessing.constants.ApplicationConstants;
 import com.suraj.rag.documentprocessing.dto.CollectionRequest;
+import com.suraj.rag.documentprocessing.dto.CollectionResponse;
 import com.suraj.rag.documentprocessing.entity.Document;
 import com.suraj.rag.documentprocessing.entity.DocumentCollection;
 import com.suraj.rag.documentprocessing.exception.CollectionNameTakenException;
 import com.suraj.rag.documentprocessing.exception.CollectionNotFoundException;
+import com.suraj.rag.documentprocessing.exception.CollectionReadOnlyException;
 import com.suraj.rag.documentprocessing.exception.ValidationException;
 import com.suraj.rag.documentprocessing.mapper.CollectionMapper;
 import com.suraj.rag.documentprocessing.platform.security.Caller;
@@ -143,6 +145,160 @@ class DefaultCollectionServiceTest {
         assertThatThrownBy(() -> service.get(id)).isInstanceOf(CollectionNotFoundException.class);
     }
 
+    @Test
+    void theOwnerSharesACollectionWithATeammateByEmail() {
+        signIn(OWNER, "Asha@Example.com");
+        DocumentCollection collection = owned(UUID.randomUUID());
+        when(collections.save(collection)).thenReturn(collection);
+
+        var shared = service.share(collection.getId(), "  Ravi@Example.COM ");
+
+        assertThat(shared.sharedWith()).containsExactly("ravi@example.com");
+        assertThat(shared.ownerEmail()).isEqualTo("asha@example.com");
+        assertThat(shared.readOnly()).isFalse();
+    }
+
+    @Test
+    void sharingWithYourselfIsRefused() {
+        signIn(OWNER, "asha@example.com");
+        UUID id = owned(UUID.randomUUID()).getId();
+
+        assertThatThrownBy(() -> service.share(id, "ASHA@example.com"))
+                .isInstanceOf(ValidationException.class);
+        verify(collections, never()).save(any());
+    }
+
+    @Test
+    void sharingNeedsSignInToKnowWhoIsSharing() {
+        signIn(OWNER);
+        UUID id = owned(UUID.randomUUID()).getId();
+
+        assertThatThrownBy(() -> service.share(id, "ravi@example.com"))
+                .isInstanceOf(ValidationException.class);
+    }
+
+    @Test
+    void aCollectionIsSharedWithAtMostFiftyPeople() {
+        signIn(OWNER, "asha@example.com");
+        DocumentCollection collection = owned(UUID.randomUUID());
+        for (int i = 0; i < ApplicationConstants.MAX_COLLECTION_MEMBERS; i++) {
+            collection.getSharedWith().add("member" + i + "@example.com");
+        }
+
+        UUID id = collection.getId();
+        assertThatThrownBy(() -> service.share(id, "one-more@example.com"))
+                .isInstanceOf(ValidationException.class);
+        when(collections.save(collection)).thenReturn(collection);
+        assertThat(service.share(collection.getId(), "member1@example.com").sharedWith())
+                .hasSize(ApplicationConstants.MAX_COLLECTION_MEMBERS);
+    }
+
+    @Test
+    void aTeammateSeesASharedCollectionReadOnly() {
+        signIn("user-2", "ravi@example.com");
+        DocumentCollection collection = sharedWithRavi();
+
+        var seen = service.get(collection.getId());
+
+        assertThat(seen.readOnly()).isTrue();
+        assertThat(seen.ownerEmail()).isEqualTo("asha@example.com");
+        assertThat(seen.sharedWith()).isEmpty();
+    }
+
+    @Test
+    void aTeammateListsTheCollectionsSharedWithThem() {
+        signIn("user-2", "ravi@example.com");
+        DocumentCollection collection = sharedWithRavi();
+        var page = PageRequest.of(0, 20);
+        when(collections.findSharedWith("ravi@example.com", page))
+                .thenReturn(new PageImpl<>(List.of(collection), page, 1));
+
+        var listed = service.listShared(page);
+
+        assertThat(listed.content()).singleElement().matches(CollectionResponse::readOnly);
+    }
+
+    @Test
+    void withoutSignInNothingIsSharedWithTheCaller() {
+        var page = PageRequest.of(0, 20);
+
+        assertThat(service.listShared(page).totalElements()).isZero();
+    }
+
+    @Test
+    void aTeammateCannotChangeOrDeleteASharedCollection() {
+        signIn("user-2", "ravi@example.com");
+        DocumentCollection collection = sharedWithRavi();
+        UUID id = collection.getId();
+        var request = new CollectionRequest("Mine now", null, List.of());
+
+        assertThatThrownBy(() -> service.update(id, request))
+                .isInstanceOf(CollectionReadOnlyException.class);
+        assertThatThrownBy(() -> service.delete(id))
+                .isInstanceOf(CollectionReadOnlyException.class);
+        assertThatThrownBy(() -> service.share(id, "someone@example.com"))
+                .isInstanceOf(CollectionReadOnlyException.class);
+    }
+
+    @Test
+    void aTeammateCanLeaveASharedCollection() {
+        signIn("user-2", "ravi@example.com");
+        DocumentCollection collection = sharedWithRavi();
+
+        service.unshare(collection.getId(), "Ravi@example.com");
+
+        assertThat(collection.getSharedWith()).isEmpty();
+        verify(collections).save(collection);
+    }
+
+    @Test
+    void aTeammateCannotRemoveSomeoneElse() {
+        signIn("user-2", "ravi@example.com");
+        DocumentCollection collection = sharedWithRavi();
+        collection.getSharedWith().add("meera@example.com");
+        UUID id = collection.getId();
+
+        assertThatThrownBy(() -> service.unshare(id, "meera@example.com"))
+                .isInstanceOf(CollectionReadOnlyException.class);
+        assertThat(collection.getSharedWith()).contains("meera@example.com");
+    }
+
+    @Test
+    void theOwnerStopsSharingWithATeammate() {
+        signIn(OWNER, "asha@example.com");
+        DocumentCollection collection = owned(UUID.randomUUID());
+        collection.getSharedWith().add("ravi@example.com");
+
+        service.unshare(collection.getId(), "ravi@example.com");
+        service.unshare(collection.getId(), "nobody@example.com");
+
+        assertThat(collection.getSharedWith()).isEmpty();
+        verify(collections).save(collection);
+    }
+
+    @Test
+    void aStrangerCannotLeaveACollectionTheyAreNotIn() {
+        signIn("user-3", "stranger@example.com");
+        UUID id = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.unshare(id, "stranger@example.com"))
+                .isInstanceOf(CollectionNotFoundException.class);
+    }
+
+    private DocumentCollection sharedWithRavi() {
+        DocumentCollection collection = new DocumentCollection();
+        collection.setId(UUID.randomUUID());
+        collection.setOwnerId(OWNER);
+        collection.setOwnerEmail("asha@example.com");
+        collection.setName("Policies");
+        collection.getSharedWith().add("ravi@example.com");
+        when(collections.findByIdAndOwnerId(collection.getId(), "user-2"))
+                .thenReturn(Optional.empty());
+        when(collections.findSharedWith(collection.getId(), "ravi@example.com"))
+                .thenReturn(Optional.of(collection));
+        return collection;
+    }
+
     private DocumentCollection owned(UUID id) {
         DocumentCollection collection = new DocumentCollection();
         collection.setId(id);
@@ -167,12 +323,19 @@ class DefaultCollectionServiceTest {
     }
 
     private static void signIn(String subject) {
-        Jwt jwt =
+        signIn(subject, null);
+    }
+
+    private static void signIn(String subject, String email) {
+        Jwt.Builder builder =
                 Jwt.withTokenValue("token")
                         .header("alg", "RS256")
                         .subject(subject)
-                        .claim(Caller.ROLES_CLAIM, List.of("USER"))
-                        .build();
+                        .claim(Caller.ROLES_CLAIM, List.of("USER"));
+        if (email != null) {
+            builder.claim(Caller.EMAIL_CLAIM, email);
+        }
+        Jwt jwt = builder.build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     }
 }

@@ -18,6 +18,7 @@ import com.suraj.rag.documentprocessing.dto.CollectionResponse;
 import com.suraj.rag.documentprocessing.dto.PagedResponse;
 import com.suraj.rag.documentprocessing.exception.CollectionNameTakenException;
 import com.suraj.rag.documentprocessing.exception.CollectionNotFoundException;
+import com.suraj.rag.documentprocessing.exception.CollectionReadOnlyException;
 import com.suraj.rag.documentprocessing.platform.config.PlatformWebConfig;
 import com.suraj.rag.documentprocessing.platform.security.ProblemSecurityHandlers;
 import com.suraj.rag.documentprocessing.properties.JwtSecurityProperties;
@@ -54,7 +55,15 @@ class CollectionControllerTest {
 
     private static CollectionResponse collection() {
         return new CollectionResponse(
-                ID, "Policies", null, List.of(), Instant.EPOCH, Instant.EPOCH);
+                ID,
+                "Policies",
+                null,
+                List.of(),
+                Instant.EPOCH,
+                Instant.EPOCH,
+                false,
+                "asha@example.com",
+                List.of("ravi@example.com"));
     }
 
     @Test
@@ -103,6 +112,57 @@ class CollectionControllerTest {
         when(service.get(ID)).thenThrow(new CollectionNotFoundException(ID));
 
         mvc.perform(get("/collections/{id}", ID)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void collectionsSharedWithTheCallerAreListedByName() throws Exception {
+        when(service.listShared(any()))
+                .thenReturn(new PagedResponse<>(List.of(collection()), 0, 20, 1, 1, true, true));
+
+        mvc.perform(get("/collections/shared"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].ownerEmail").value("asha@example.com"));
+        verify(service).listShared(PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "name")));
+    }
+
+    @Test
+    void aCollectionIsSharedByEmail() throws Exception {
+        when(service.share(ID, "ravi@example.com")).thenReturn(collection());
+
+        mvc.perform(
+                        post("/collections/{id}/shares", ID)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"email\":\"ravi@example.com\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sharedWith[0]").value("ravi@example.com"));
+    }
+
+    @Test
+    void sharingNeedsAnEmail() throws Exception {
+        mvc.perform(
+                        post("/collections/{id}/shares", ID)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"email\":\"not an email\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void sharingCanBeStopped() throws Exception {
+        mvc.perform(delete("/collections/{id}/shares", ID).param("email", "ravi@example.com"))
+                .andExpect(status().isNoContent());
+        verify(service).unshare(ID, "ravi@example.com");
+    }
+
+    @Test
+    void aTeammateCannotChangeACollectionSharedWithThem() throws Exception {
+        when(service.update(eq(ID), any())).thenThrow(new CollectionReadOnlyException(ID));
+
+        mvc.perform(
+                        put("/collections/{id}", ID)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("COLLECTION_READ_ONLY"));
     }
 
     @Test

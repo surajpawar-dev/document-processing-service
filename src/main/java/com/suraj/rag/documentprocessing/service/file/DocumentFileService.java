@@ -3,7 +3,7 @@ package com.suraj.rag.documentprocessing.service.file;
 import com.suraj.rag.documentprocessing.client.s3.S3DocumentClient;
 import com.suraj.rag.documentprocessing.entity.Document;
 import com.suraj.rag.documentprocessing.exception.DocumentNotFoundException;
-import com.suraj.rag.documentprocessing.platform.security.Caller;
+import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import java.util.Locale;
 import java.util.Set;
@@ -32,11 +32,11 @@ public class DocumentFileService {
 
     private final DocumentStorageService storageService;
     private final S3DocumentClient s3DocumentClient;
-    private final Caller caller;
+    private final DocumentAccess documentAccess;
 
     public DocumentFile open(UUID documentId) {
         Document document = storageService.getDocument(documentId);
-        if (!caller.canSee(document.getOwnerId())) {
+        if (!documentAccess.canRead(document)) {
             throw new DocumentNotFoundException(documentId);
         }
         MediaType mediaType = mediaTypeOf(document);

@@ -26,6 +26,7 @@ import com.suraj.rag.documentprocessing.platform.config.PlatformWebConfig;
 import com.suraj.rag.documentprocessing.platform.security.ProblemSecurityHandlers;
 import com.suraj.rag.documentprocessing.properties.JwtSecurityProperties;
 import com.suraj.rag.documentprocessing.service.DocumentProcessingService;
+import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService;
 import com.suraj.rag.documentprocessing.service.file.DocumentFile;
 import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
@@ -62,6 +63,8 @@ class DocumentControllerTest {
     @MockitoBean private DocumentDeletionService deletionService;
 
     @MockitoBean private DocumentFileService fileService;
+
+    @MockitoBean private DocumentAccess documentAccess;
 
     @MockitoBean private JpaMetamodelMappingContext jpaMappingContext;
 
@@ -268,5 +271,28 @@ class DocumentControllerTest {
         mvc.perform(delete("/documents/{id}", ID))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DOCUMENT_BUSY"));
+    }
+
+    @Test
+    void theReadableDocumentsAmongThoseAskedAboutAreReturned() throws Exception {
+        UUID other = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        when(documentAccess.readable(List.of(ID, other))).thenReturn(List.of(ID));
+
+        mvc.perform(
+                        post("/documents/readable")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"documentIds\":[\"" + ID + "\",\"" + other + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentIds.length()").value(1))
+                .andExpect(jsonPath("$.documentIds[0]").value(ID.toString()));
+    }
+
+    @Test
+    void theReadableCheckNeedsAList() throws Exception {
+        mvc.perform(
+                        post("/documents/readable")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                .andExpect(status().isBadRequest());
     }
 }

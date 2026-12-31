@@ -27,6 +27,10 @@ public final class ApplicationConstants {
 
     public static final String COLLECTIONS = "/collections";
     public static final String COLLECTION_BY_ID = "/{id}";
+    public static final String COLLECTIONS_SHARED = "/shared";
+    public static final String COLLECTION_SHARES = "/{id}/shares";
+    public static final String READABLE_DOCUMENTS = "/readable";
+    public static final int MAX_COLLECTION_MEMBERS = 50;
     public static final int DEFAULT_LIST_PAGE_SIZE = 20;
     public static final int MAX_LIST_PAGE_SIZE = 100;
     public static final String CREATED_AT_FIELD = "createdAt";

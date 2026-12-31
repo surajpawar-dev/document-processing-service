@@ -312,8 +312,24 @@ so only admins and services see them. Upload such a document again to give it an
 | `GET /collections?page=0&size=20` | Your collections, by name |
 | `POST /collections` | Creates one: `{"name": "...", "description": "...", "documentIds": ["..."]}`. Names are unique per person, ignoring case |
 | `GET`, `PUT`, `DELETE /collections/{id}` | Reads, replaces or deletes a collection. Deleting a collection keeps its documents |
+| `GET /collections/shared?page=0&size=20` | Collections teammates shared with you, by name, each with `readOnly: true` and the owner's email |
+| `POST /collections/{id}/shares` | Shares your collection with a teammate to read: `{"email": "teammate@example.com"}` |
+| `DELETE /collections/{id}/shares?email=...` | Stops sharing with that teammate. A teammate can use their own email to leave a collection shared with them |
+| `POST /documents/readable` | Which of `{"documentIds": [...]}` you may read: your own and those shared with you. The embedding service asks this before a search |
 
 A deleted document leaves every collection it was in.
+
+### Sharing a collection
+
+The owner shares a collection with a teammate by the email the teammate signs in with. Emails
+are compared in lower case, and a collection can be shared with up to 50 people. Sharing needs
+login on, since without it nobody has an email to share with.
+
+A teammate can open the shared collection, its documents, their chunks and their files, and can
+search them, but cannot change, share or delete the collection or its documents. Trying returns
+`403` with code `COLLECTION_READ_ONLY`. Removing a teammate, or the teammate leaving, takes the
+access away at once. Shares are kept in `collection_shares` (migration `V6__collection_shares.sql`)
+and go when the collection is deleted.
 
 ## Test it
 
