@@ -27,7 +27,8 @@ public class DocumentMapper {
                 document.getMetadata(),
                 document.getCreatedAt(),
                 document.getUpdatedAt(),
-                document.getVersion());
+                document.getVersion(),
+                document.getOwnerId());
     }
 
     public DocumentStatusResponse toStatusResponse(Document document) {
@@ -38,7 +39,7 @@ public class DocumentMapper {
                 document.getUpdatedAt());
     }
 
-    public ChunkResponse toChunkResponse(DocumentChunk chunk) {
+    public ChunkResponse toChunkResponse(DocumentChunk chunk, String ownerId) {
         return new ChunkResponse(
                 chunk.getId(),
                 chunk.getDocument().getId(),
@@ -52,6 +53,7 @@ public class DocumentMapper {
                 chunk.getSource(),
                 chunk.getParentChunkId(),
                 chunk.getMetadata(),
-                chunk.getCreatedAt());
+                chunk.getCreatedAt(),
+                ownerId);
     }
 }

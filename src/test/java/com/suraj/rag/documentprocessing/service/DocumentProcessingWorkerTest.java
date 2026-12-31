@@ -40,7 +40,7 @@ class DocumentProcessingWorkerTest {
 
     private static final UUID ID = UUID.randomUUID();
     private static final ProcessDocumentRequest REQUEST =
-            new ProcessDocumentRequest("a.pdf", "bucket", "key", "sum", "en", ID);
+            new ProcessDocumentRequest("a.pdf", "bucket", "key", "sum", "en", ID, "user-1");
 
     private final S3DocumentClient s3 = mock(S3DocumentClient.class);
     private final DocumentReader reader = mock(DocumentReader.class);

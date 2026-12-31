@@ -13,10 +13,11 @@ public record DocumentUploadedEvent(
         String s3Key,
         String checksum,
         String language,
+        String ownerId,
         Instant uploadedAt) {
 
     public ProcessDocumentRequest toProcessRequest() {
         return new ProcessDocumentRequest(
-                fileName, s3Bucket, s3Key, checksum, language, documentId);
+                fileName, s3Bucket, s3Key, checksum, language, documentId, ownerId);
     }
 }

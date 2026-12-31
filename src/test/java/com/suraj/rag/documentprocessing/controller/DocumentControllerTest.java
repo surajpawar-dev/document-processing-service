@@ -69,7 +69,8 @@ class DocumentControllerTest {
                 Map.of(),
                 Instant.EPOCH,
                 Instant.EPOCH,
-                0L);
+                0L,
+                "user-1");
     }
 
     @Test

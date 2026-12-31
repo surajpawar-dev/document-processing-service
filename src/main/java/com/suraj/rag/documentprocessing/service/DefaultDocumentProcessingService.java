@@ -6,8 +6,11 @@ import com.suraj.rag.documentprocessing.dto.DocumentResponse;
 import com.suraj.rag.documentprocessing.dto.DocumentStatusResponse;
 import com.suraj.rag.documentprocessing.dto.PagedResponse;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
+import com.suraj.rag.documentprocessing.entity.Document;
 import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
+import com.suraj.rag.documentprocessing.exception.DocumentNotFoundException;
 import com.suraj.rag.documentprocessing.mapper.DocumentMapper;
+import com.suraj.rag.documentprocessing.platform.security.Caller;
 import com.suraj.rag.documentprocessing.repository.ChunkRepository;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import com.suraj.rag.documentprocessing.validation.PdfDocumentRequestValidator;
@@ -33,16 +36,21 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
     private final DocumentMapper documentMapper;
     private final PdfDocumentRequestValidator requestValidator;
     private final DocumentProcessingWorker documentProcessingWorker;
+    private final Caller caller;
 
     @Override
-    public DocumentResponse process(ProcessDocumentRequest request) {
-        requestValidator.validate(request);
+    public DocumentResponse process(ProcessDocumentRequest submitted) {
+        requestValidator.validate(submitted);
+        var request = submitted.withOwner(caller.ownerScope().orElse(submitted.ownerId()));
         var existing = storageService.findDocument(request.documentId());
         if (existing.isPresent()) {
             var document = existing.get();
+            if (!caller.canSee(document.getOwnerId())) {
+                throw new DocumentNotFoundException(document.getId());
+            }
             if (document.getProcessingStatus() == DocumentProcessingStatus.FAILED) {
                 log.info("Retrying failed document documentId={}", document.getId());
-                return reprocess(document.getId());
+                return restart(document.getId());
             }
             log.info(
                     "Document already accepted, ignoring duplicate request documentId={} status={}",
@@ -58,26 +66,31 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
 
     @Override
     public DocumentResponse getDocument(UUID documentId) {
-        return documentMapper.toResponse(storageService.getDocument(documentId));
+        return documentMapper.toResponse(visibleDocument(documentId));
     }
 
     @Override
     public DocumentStatusResponse getStatus(UUID documentId) {
-        return documentMapper.toStatusResponse(storageService.getDocument(documentId));
+        return documentMapper.toStatusResponse(visibleDocument(documentId));
     }
 
     @Override
     public PagedResponse<ChunkResponse> getChunks(UUID documentId, Pageable pageable) {
-        storageService.getDocument(documentId);
+        String ownerId = visibleDocument(documentId).getOwnerId();
         var chunks =
                 chunkRepository
                         .findByDocumentId(documentId, pageable)
-                        .map(documentMapper::toChunkResponse);
+                        .map(chunk -> documentMapper.toChunkResponse(chunk, ownerId));
         return PagedResponse.from(chunks);
     }
 
     @Override
     public DocumentResponse reprocess(UUID documentId) {
+        visibleDocument(documentId);
+        return restart(documentId);
+    }
+
+    private DocumentResponse restart(UUID documentId) {
         var document = storageService.resetForProcessing(documentId);
         var request =
                 new ProcessDocumentRequest(
@@ -86,10 +99,23 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
                         document.getSourceKey(),
                         document.getChecksum(),
                         document.getLanguage(),
-                        document.getId());
+                        document.getId(),
+                        document.getOwnerId());
         log.info("Document reprocessing accepted documentId={}", document.getId());
         documentProcessingWorker.processAsync(document.getId(), request);
         return documentMapper.toResponse(document);
+    }
+
+    /**
+     * A document the caller may see. Someone else's document is reported as not found, so ids
+     * cannot be probed.
+     */
+    private Document visibleDocument(UUID documentId) {
+        Document document = storageService.getDocument(documentId);
+        if (!caller.canSee(document.getOwnerId())) {
+            throw new DocumentNotFoundException(documentId);
+        }
+        return document;
     }
 
     @Override

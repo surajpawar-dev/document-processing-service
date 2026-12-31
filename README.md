@@ -252,6 +252,17 @@ TOKEN=$(curl -s -X POST http://localhost:8084/api/v1/auth/login \
 Then add `-H "Authorization: Bearer $TOKEN"` to the requests below. With login off (the local
 default) the requests work as they are.
 
+### Who sees a document
+
+A document belongs to the person who submitted it: the `sub` of their token is saved as its
+`ownerId`. When the upload service or another service submits it, the `ownerId` in the request
+names the owner. A person only sees their own documents and chunks. Asking for someone else's
+returns `404`, the same as a document that does not exist. Admins and services see every
+document, and so does everyone while login is off.
+
+Documents saved before owners were recorded (migration `V4__document_owner.sql`) have no owner,
+so only admins and services see them. Upload such a document again to give it an owner.
+
 ## Test it
 
 The easiest test is the full platform: upload a PDF through the UI or the upload service and

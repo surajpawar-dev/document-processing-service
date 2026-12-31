@@ -1,6 +1,7 @@
 package com.suraj.rag.documentprocessing.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -11,17 +12,25 @@ import static org.mockito.Mockito.when;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
 import com.suraj.rag.documentprocessing.entity.Document;
 import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
+import com.suraj.rag.documentprocessing.exception.DocumentNotFoundException;
 import com.suraj.rag.documentprocessing.mapper.DocumentMapper;
+import com.suraj.rag.documentprocessing.platform.security.Caller;
 import com.suraj.rag.documentprocessing.repository.ChunkRepository;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import com.suraj.rag.documentprocessing.validation.PdfDocumentRequestValidator;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 class DefaultDocumentProcessingServiceTest {
 
     private static final String CHECKSUM = "a".repeat(64);
+    private static final String OWNER = "user-1";
 
     private final DocumentStorageService storageService = mock(DocumentStorageService.class);
     private final DocumentProcessingWorker worker = mock(DocumentProcessingWorker.class);
@@ -31,7 +40,13 @@ class DefaultDocumentProcessingServiceTest {
                     mock(ChunkRepository.class),
                     new DocumentMapper(),
                     new PdfDocumentRequestValidator(),
-                    worker);
+                    worker,
+                    new Caller());
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void createsDocumentWithTheIdFromTheUploadService() {
@@ -124,7 +139,13 @@ class DefaultDocumentProcessingServiceTest {
 
     private ProcessDocumentRequest request(UUID documentId) {
         return new ProcessDocumentRequest(
-                "contract.pdf", "documents", "uploads/contract.pdf", CHECKSUM, "en", documentId);
+                "contract.pdf",
+                "documents",
+                "uploads/contract.pdf",
+                CHECKSUM,
+                "en",
+                documentId,
+                OWNER);
     }
 
     private Document document(UUID id, DocumentProcessingStatus status) {
@@ -136,5 +157,76 @@ class DefaultDocumentProcessingServiceTest {
         document.setChecksum(CHECKSUM);
         document.setProcessingStatus(status);
         return document;
+    }
+
+    @Test
+    void aSignedInPersonAlwaysOwnsWhatTheySubmit() {
+        signIn("user-2", "USER");
+        var documentId = UUID.randomUUID();
+        var claimed = request(documentId);
+        var owned = claimed.withOwner("user-2");
+        when(storageService.findDocument(documentId)).thenReturn(Optional.empty());
+        when(storageService.createDocument(owned))
+                .thenReturn(document(documentId, DocumentProcessingStatus.RECEIVED));
+
+        service.process(claimed);
+
+        verify(storageService).createDocument(owned);
+    }
+
+    @Test
+    void anotherServiceNamesTheOwner() {
+        signIn("rag-upload-service", Caller.ROLE_SERVICE);
+        var documentId = UUID.randomUUID();
+        var request = request(documentId);
+        when(storageService.findDocument(documentId)).thenReturn(Optional.empty());
+        when(storageService.createDocument(request))
+                .thenReturn(document(documentId, DocumentProcessingStatus.RECEIVED));
+
+        service.process(request);
+
+        verify(storageService).createDocument(request);
+    }
+
+    @Test
+    void someoneElsesDocumentIsNotFound() {
+        signIn("user-2", "USER");
+        var documentId = UUID.randomUUID();
+        var document = document(documentId, DocumentProcessingStatus.READY);
+        document.setOwnerId(OWNER);
+        when(storageService.getDocument(documentId)).thenReturn(document);
+        when(storageService.findDocument(documentId)).thenReturn(Optional.of(document));
+        var request = request(documentId);
+
+        assertThatThrownBy(() -> service.getDocument(documentId))
+                .isInstanceOf(DocumentNotFoundException.class);
+        assertThatThrownBy(() -> service.getStatus(documentId))
+                .isInstanceOf(DocumentNotFoundException.class);
+        assertThatThrownBy(() -> service.reprocess(documentId))
+                .isInstanceOf(DocumentNotFoundException.class);
+        assertThatThrownBy(() -> service.process(request))
+                .isInstanceOf(DocumentNotFoundException.class);
+        verify(storageService, never()).resetForProcessing(any());
+    }
+
+    @Test
+    void theOwnerSeesTheirDocument() {
+        signIn(OWNER, "USER");
+        var documentId = UUID.randomUUID();
+        var document = document(documentId, DocumentProcessingStatus.READY);
+        document.setOwnerId(OWNER);
+        when(storageService.getDocument(documentId)).thenReturn(document);
+
+        assertThat(service.getDocument(documentId).ownerId()).isEqualTo(OWNER);
+    }
+
+    private static void signIn(String subject, String role) {
+        Jwt jwt =
+                Jwt.withTokenValue("token")
+                        .header("alg", "RS256")
+                        .subject(subject)
+                        .claim(Caller.ROLES_CLAIM, List.of(role))
+                        .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     }
 }

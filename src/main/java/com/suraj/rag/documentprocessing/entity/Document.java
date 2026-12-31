@@ -27,6 +27,10 @@ public class Document extends BaseEntity {
     @Column(nullable = false)
     private String fileName;
 
+    /** Who uploaded the document; empty for documents stored before owners were kept. */
+    @Column(name = "owner_id")
+    private String ownerId;
+
     @Column(nullable = false)
     private String contentType;
 
