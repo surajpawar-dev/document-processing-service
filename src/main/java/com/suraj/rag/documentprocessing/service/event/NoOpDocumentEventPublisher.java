@@ -1,5 +1,6 @@
 package com.suraj.rag.documentprocessing.service.event;
 
+import com.suraj.rag.documentprocessing.dto.DocumentDeletedEvent;
 import com.suraj.rag.documentprocessing.dto.DocumentReadyEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,5 +19,10 @@ public class NoOpDocumentEventPublisher implements DocumentEventPublisher {
                 "Document ready event prepared documentId={} chunkCount={}",
                 event.documentId(),
                 event.chunkCount());
+    }
+
+    @Override
+    public void publishDocumentDeleted(DocumentDeletedEvent event) {
+        log.info("Document deleted event prepared documentId={}", event.documentId());
     }
 }

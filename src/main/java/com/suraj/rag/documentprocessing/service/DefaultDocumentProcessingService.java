@@ -12,6 +12,7 @@ import com.suraj.rag.documentprocessing.exception.DocumentNotFoundException;
 import com.suraj.rag.documentprocessing.mapper.DocumentMapper;
 import com.suraj.rag.documentprocessing.platform.security.Caller;
 import com.suraj.rag.documentprocessing.repository.ChunkRepository;
+import com.suraj.rag.documentprocessing.repository.DocumentRepository;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import com.suraj.rag.documentprocessing.validation.PdfDocumentRequestValidator;
 import java.util.UUID;
@@ -33,6 +34,7 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
 
     private final DocumentStorageService storageService;
     private final ChunkRepository chunkRepository;
+    private final DocumentRepository documentRepository;
     private final DocumentMapper documentMapper;
     private final PdfDocumentRequestValidator requestValidator;
     private final DocumentProcessingWorker documentProcessingWorker;
@@ -67,6 +69,15 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
     @Override
     public DocumentResponse getDocument(UUID documentId) {
         return documentMapper.toResponse(visibleDocument(documentId));
+    }
+
+    @Override
+    public PagedResponse<DocumentResponse> listDocuments(Pageable pageable) {
+        var documents =
+                caller.ownerScope()
+                        .map(owner -> documentRepository.findByOwnerId(owner, pageable))
+                        .orElseGet(() -> documentRepository.findAll(pageable));
+        return PagedResponse.from(documents.map(documentMapper::toResponse));
     }
 
     @Override

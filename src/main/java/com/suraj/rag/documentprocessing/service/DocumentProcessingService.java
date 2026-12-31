@@ -14,6 +14,9 @@ public interface DocumentProcessingService {
 
     DocumentResponse getDocument(UUID documentId);
 
+    /** The caller's documents, or every document for a caller who may see them all. */
+    PagedResponse<DocumentResponse> listDocuments(Pageable pageable);
+
     DocumentStatusResponse getStatus(UUID documentId);
 
     PagedResponse<ChunkResponse> getChunks(UUID documentId, Pageable pageable);

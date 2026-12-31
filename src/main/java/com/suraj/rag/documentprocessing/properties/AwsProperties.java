@@ -38,6 +38,9 @@ public class AwsProperties {
 
         private String documentReadyQueueUrl;
 
+        /** Queue the embedding service reads to remove a deleted document's vectors. */
+        private String documentDeletedQueueUrl;
+
         /** Queue the upload service publishes to when a file has been stored. */
         private String documentUploadedQueueUrl;
 

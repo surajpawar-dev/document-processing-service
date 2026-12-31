@@ -24,6 +24,7 @@ app:
       endpoint: ${AWS_SQS_ENDPOINT:http://localhost:4566}
       listener-enabled: ${SQS_LISTENER_ENABLED:true}
       document-ready-queue-url: ${DOCUMENT_READY_QUEUE_URL:http://localhost:4566/000000000000/document-ready}
+      document-deleted-queue-url: ${DOCUMENT_DELETED_QUEUE_URL:http://localhost:4566/000000000000/document-deleted}
       document-uploaded-queue-url: ${DOCUMENT_UPLOADED_QUEUE_URL:http://localhost:4566/000000000000/document-uploaded}
       embedding-created-queue-url: ${EMBEDDING_CREATED_QUEUE_URL:http://localhost:4566/000000000000/embedding-created}
 

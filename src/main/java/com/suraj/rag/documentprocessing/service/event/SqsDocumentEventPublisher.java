@@ -1,6 +1,7 @@
 package com.suraj.rag.documentprocessing.service.event;
 
 import com.suraj.rag.documentprocessing.config.ResilienceNames;
+import com.suraj.rag.documentprocessing.dto.DocumentDeletedEvent;
 import com.suraj.rag.documentprocessing.dto.DocumentReadyEvent;
 import com.suraj.rag.documentprocessing.exception.EventPublishException;
 import com.suraj.rag.documentprocessing.platform.outbox.MessageSender;
@@ -42,5 +43,20 @@ public class SqsDocumentEventPublisher implements DocumentEventPublisher {
                 "Published document ready event documentId={} chunkCount={}",
                 event.documentId(),
                 event.chunkCount());
+    }
+
+    @Override
+    @Retry(name = ResilienceNames.SQS)
+    public void publishDocumentDeleted(DocumentDeletedEvent event) {
+        try {
+            sender.send(
+                    serializer.documentDeletedQueueUrl(),
+                    serializer.toJson(event),
+                    serializer.messageGroup(event),
+                    serializer.deduplicationId(event));
+        } catch (RuntimeException ex) {
+            throw new EventPublishException("Unable to send document deleted event", ex);
+        }
+        log.info("Published document deleted event documentId={}", event.documentId());
     }
 }

@@ -11,7 +11,10 @@ public enum ErrorCode implements ApiErrorCode {
     CLEANING_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "Document text could not be cleaned"),
     CHUNKING_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "Document text could not be split"),
     STORAGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "Document could not be saved"),
-    EVENT_PUBLISH_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "Event could not be sent");
+    EVENT_PUBLISH_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "Event could not be sent"),
+    DOCUMENT_BUSY(HttpStatus.CONFLICT, "Document is still being processed"),
+    COLLECTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Collection not found"),
+    COLLECTION_NAME_TAKEN(HttpStatus.CONFLICT, "A collection with this name already exists");
 
     private final HttpStatus status;
     private final String title;

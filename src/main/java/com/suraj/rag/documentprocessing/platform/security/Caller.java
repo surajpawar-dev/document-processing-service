@@ -41,6 +41,19 @@ public class Caller {
         return ownerScope().map(scope -> scope.equals(ownerId)).orElse(true);
     }
 
+    /**
+     * Whether this caller may change or delete what {@code ownerId} owns: the owner or an admin, or
+     * anyone while login is off. Other services may read documents but not delete them.
+     */
+    public boolean canManage(String ownerId) {
+        return token().map(
+                        token ->
+                                roles(token).contains(ROLE_ADMIN)
+                                        || (!roles(token).contains(ROLE_SERVICE)
+                                                && token.getToken().getSubject().equals(ownerId)))
+                .orElse(true);
+    }
+
     private static Optional<JwtAuthenticationToken> token() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication instanceof JwtAuthenticationToken token

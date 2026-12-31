@@ -16,6 +16,7 @@ import com.suraj.rag.documentprocessing.exception.DocumentNotFoundException;
 import com.suraj.rag.documentprocessing.mapper.DocumentMapper;
 import com.suraj.rag.documentprocessing.platform.security.Caller;
 import com.suraj.rag.documentprocessing.repository.ChunkRepository;
+import com.suraj.rag.documentprocessing.repository.DocumentRepository;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
 import com.suraj.rag.documentprocessing.validation.PdfDocumentRequestValidator;
 import java.util.List;
@@ -23,6 +24,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -34,10 +37,12 @@ class DefaultDocumentProcessingServiceTest {
 
     private final DocumentStorageService storageService = mock(DocumentStorageService.class);
     private final DocumentProcessingWorker worker = mock(DocumentProcessingWorker.class);
+    private final DocumentRepository documentRepository = mock(DocumentRepository.class);
     private final DefaultDocumentProcessingService service =
             new DefaultDocumentProcessingService(
                     storageService,
                     mock(ChunkRepository.class),
+                    documentRepository,
                     new DocumentMapper(),
                     new PdfDocumentRequestValidator(),
                     worker,
@@ -228,5 +233,32 @@ class DefaultDocumentProcessingServiceTest {
                         .claim(Caller.ROLES_CLAIM, List.of(role))
                         .build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+    }
+
+    @Test
+    void aPersonListsOnlyTheirOwnDocuments() {
+        signIn(OWNER, "USER");
+        var page = PageRequest.of(0, 20);
+        var documentId = UUID.randomUUID();
+        when(documentRepository.findByOwnerId(OWNER, page))
+                .thenReturn(
+                        new PageImpl<>(
+                                List.of(document(documentId, DocumentProcessingStatus.INDEXED)),
+                                page,
+                                1));
+
+        var listed = service.listDocuments(page);
+
+        assertThat(listed.content()).extracting("id").containsExactly(documentId);
+        verify(documentRepository, never()).findAll(page);
+    }
+
+    @Test
+    void withoutLoginEveryDocumentIsListed() {
+        var page = PageRequest.of(0, 20);
+        when(documentRepository.findAll(page)).thenReturn(new PageImpl<>(List.of(), page, 0));
+
+        assertThat(service.listDocuments(page).totalElements()).isZero();
+        verify(documentRepository, never()).findByOwnerId(any(), any());
     }
 }

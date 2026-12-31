@@ -2,6 +2,7 @@ package com.suraj.rag.documentprocessing.service.event;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.suraj.rag.documentprocessing.dto.DocumentDeletedEvent;
 import com.suraj.rag.documentprocessing.dto.DocumentReadyEvent;
 import com.suraj.rag.documentprocessing.exception.EventPublishException;
 import com.suraj.rag.documentprocessing.properties.AwsProperties;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 public class DocumentEventSerializer {
 
     private static final String KEY_SEPARATOR = ":";
+    private static final String DELETED_SUFFIX = "deleted";
 
     private final ObjectMapper objectMapper;
     private final AwsProperties awsProperties;
@@ -28,6 +30,31 @@ public class DocumentEventSerializer {
         } catch (JsonProcessingException ex) {
             throw new EventPublishException("Unable to serialize document ready event", ex);
         }
+    }
+
+    public String toJson(DocumentDeletedEvent event) {
+        try {
+            return objectMapper.writeValueAsString(event);
+        } catch (JsonProcessingException ex) {
+            throw new EventPublishException("Unable to serialize document deleted event", ex);
+        }
+    }
+
+    public String documentDeletedQueueUrl() {
+        String queueUrl = awsProperties.getSqs().getDocumentDeletedQueueUrl();
+        if (StringUtils.isBlank(queueUrl)) {
+            throw new EventPublishException("Document deleted SQS queue URL is not configured");
+        }
+        return queueUrl;
+    }
+
+    public String messageGroup(DocumentDeletedEvent event) {
+        return event.documentId().toString();
+    }
+
+    /** A document is deleted once, so its id alone is enough. */
+    public String deduplicationId(DocumentDeletedEvent event) {
+        return event.documentId() + KEY_SEPARATOR + DELETED_SUFFIX;
     }
 
     public String documentReadyQueueUrl() {

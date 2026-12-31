@@ -1,5 +1,6 @@
 package com.suraj.rag.documentprocessing.service.event;
 
+import com.suraj.rag.documentprocessing.dto.DocumentDeletedEvent;
 import com.suraj.rag.documentprocessing.dto.DocumentReadyEvent;
 import com.suraj.rag.documentprocessing.platform.outbox.OutboxMessage;
 import com.suraj.rag.documentprocessing.platform.outbox.OutboxWriter;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 public class OutboxDocumentEventPublisher implements DocumentEventPublisher {
 
     static final String DOCUMENT_READY = "DocumentReady";
+    static final String DOCUMENT_DELETED = "DocumentDeleted";
 
     private final OutboxWriter writer;
     private final DocumentEventSerializer serializer;
@@ -31,6 +33,18 @@ public class OutboxDocumentEventPublisher implements DocumentEventPublisher {
                         event.documentId(),
                         DOCUMENT_READY,
                         serializer.documentReadyQueueUrl(),
+                        serializer.messageGroup(event),
+                        serializer.deduplicationId(event),
+                        serializer.toJson(event)));
+    }
+
+    @Override
+    public void publishDocumentDeleted(DocumentDeletedEvent event) {
+        writer.enqueue(
+                new OutboxMessage(
+                        event.documentId(),
+                        DOCUMENT_DELETED,
+                        serializer.documentDeletedQueueUrl(),
                         serializer.messageGroup(event),
                         serializer.deduplicationId(event),
                         serializer.toJson(event)));

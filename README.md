@@ -78,6 +78,7 @@ time (the init script uses 300 seconds).
 | `DOCUMENT_UPLOADED_QUEUE_URL` | optional (LocalStack URL) | **required** | Queue it reads uploads from |
 | `DOCUMENT_READY_QUEUE_URL` | optional (LocalStack URL) | **required** | Queue it sends ready documents to |
 | `EMBEDDING_CREATED_QUEUE_URL` | optional (LocalStack URL) | **required** | Queue it reads indexing results from |
+| `DOCUMENT_DELETED_QUEUE_URL` | optional (LocalStack URL) | **required** | Queue it tells the embedding service about deleted documents on |
 | `AWS_S3_ENDPOINT` / `AWS_SQS_ENDPOINT` | LocalStack URL | **leave empty** | Endpoint overrides, for LocalStack only |
 | `SECURITY_JWT_ISSUER_URI` | not needed | **required** while login is on | The auth service's `AUTH_ISSUER`, for example `https://auth.internal.example.com` |
 
@@ -219,6 +220,7 @@ support. `.env` is git-ignored.
 | `DOCUMENT_UPLOADED_QUEUE_URL` | `http://localhost:4566/000000000000/document-uploaded` | Queue it reads uploads from |
 | `DOCUMENT_READY_QUEUE_URL` | `http://localhost:4566/000000000000/document-ready` | Queue it sends ready documents to |
 | `EMBEDDING_CREATED_QUEUE_URL` | `http://localhost:4566/000000000000/embedding-created` | Queue it reads indexing results from |
+| `DOCUMENT_DELETED_QUEUE_URL` | `http://localhost:4566/000000000000/document-deleted` | Queue for deleted documents |
 | `DOCUMENT_EVENT_PUBLISHER` | `sqs` | `sqs`, or `logging` to only log the document-ready event |
 | `SQS_MAX_MESSAGES` | `5` | Messages read per poll |
 | `SQS_WAIT_TIME_SECONDS` | `10` | Long-poll wait |
@@ -262,6 +264,18 @@ document, and so does everyone while login is off.
 
 Documents saved before owners were recorded (migration `V4__document_owner.sql`) have no owner,
 so only admins and services see them. Upload such a document again to give it an owner.
+
+### Listing, deleting and collections
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /documents?page=0&size=20` | Your documents, newest first (admins and services see all) |
+| `DELETE /documents/{id}` | Deletes the document, its chunks and its stored file, and tells the embedding service to drop its search entries. Only the owner or an admin can; a document still being processed returns `409` |
+| `GET /collections?page=0&size=20` | Your collections, by name |
+| `POST /collections` | Creates one: `{"name": "...", "description": "...", "documentIds": ["..."]}`. Names are unique per person, ignoring case |
+| `GET`, `PUT`, `DELETE /collections/{id}` | Reads, replaces or deletes a collection. Deleting a collection keeps its documents |
+
+A deleted document leaves every collection it was in.
 
 ## Test it
 

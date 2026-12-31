@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.suraj.rag.documentprocessing.dto.DocumentDeletedEvent;
 import com.suraj.rag.documentprocessing.dto.DocumentReadyEvent;
 import com.suraj.rag.documentprocessing.exception.ErrorCode;
 import com.suraj.rag.documentprocessing.exception.EventPublishException;
@@ -31,6 +32,7 @@ class DocumentEventPublishersTest {
     private static DocumentEventSerializer serializer(String queueUrl) {
         AwsProperties properties = new AwsProperties();
         properties.getSqs().setDocumentReadyQueueUrl(queueUrl);
+        properties.getSqs().setDocumentDeletedQueueUrl(queueUrl);
         return new DocumentEventSerializer(
                 new ObjectMapper().registerModule(new JavaTimeModule()), properties);
     }
@@ -102,5 +104,67 @@ class DocumentEventPublishersTest {
     void theLoggingPublisherOnlyLogs() {
         new NoOpDocumentEventPublisher().publishDocumentReady(event);
         assertThat(event.chunkCount()).isEqualTo(4);
+    }
+
+    private final DocumentDeletedEvent deleted =
+            new DocumentDeletedEvent(
+                    UUID.randomUUID(), "user-1", Instant.parse("2026-12-31T00:00:00Z"));
+
+    @Test
+    void aDeletedDocumentIsSentToTheDeletedQueue() {
+        MessageSender sender = mock(MessageSender.class);
+
+        new SqsDocumentEventPublisher(sender, serializer(QUEUE)).publishDocumentDeleted(deleted);
+
+        verify(sender)
+                .send(
+                        QUEUE,
+                        serializer(QUEUE).toJson(deleted),
+                        deleted.documentId().toString(),
+                        deleted.documentId() + ":deleted");
+    }
+
+    @Test
+    void aDeletedDocumentGoesThroughTheOutbox() {
+        OutboxWriter writer = mock(OutboxWriter.class);
+
+        new OutboxDocumentEventPublisher(writer, serializer(QUEUE)).publishDocumentDeleted(deleted);
+
+        verify(writer)
+                .enqueue(
+                        new OutboxMessage(
+                                deleted.documentId(),
+                                OutboxDocumentEventPublisher.DOCUMENT_DELETED,
+                                QUEUE,
+                                deleted.documentId().toString(),
+                                deleted.documentId() + ":deleted",
+                                serializer(QUEUE).toJson(deleted)));
+    }
+
+    @Test
+    void aFailedDeletedSendIsReportedAsAPublishError() {
+        MessageSender sender = mock(MessageSender.class);
+        doThrow(new IllegalStateException("down"))
+                .when(sender)
+                .send(anyString(), anyString(), anyString(), anyString());
+        SqsDocumentEventPublisher publisher =
+                new SqsDocumentEventPublisher(sender, serializer(QUEUE));
+
+        assertThatThrownBy(() -> publisher.publishDocumentDeleted(deleted))
+                .isInstanceOf(EventPublishException.class);
+    }
+
+    @Test
+    void aMissingDeletedQueueIsAnError() {
+        DocumentEventSerializer serializer = serializer(" ");
+
+        assertThatThrownBy(serializer::documentDeletedQueueUrl)
+                .isInstanceOf(EventPublishException.class);
+    }
+
+    @Test
+    void theLoggingPublisherOnlyLogsADelete() {
+        new NoOpDocumentEventPublisher().publishDocumentDeleted(deleted);
+        assertThat(deleted.ownerId()).isEqualTo("user-1");
     }
 }

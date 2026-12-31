@@ -7,6 +7,7 @@ import com.suraj.rag.documentprocessing.dto.DocumentStatusResponse;
 import com.suraj.rag.documentprocessing.dto.PagedResponse;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
 import com.suraj.rag.documentprocessing.service.DocumentProcessingService;
+import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -19,6 +20,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,12 +37,30 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 public class DocumentController {
 
     private final DocumentProcessingService documentProcessingService;
+    private final DocumentDeletionService documentDeletionService;
 
     @PostMapping(ApplicationConstants.PROCESS)
     public ResponseEntity<DocumentResponse> process(
             @Valid @RequestBody ProcessDocumentRequest request) {
         var response = documentProcessingService.process(request);
         return accepted(response);
+    }
+
+    @GetMapping
+    public PagedResponse<DocumentResponse> listDocuments(
+            @RequestParam(defaultValue = "0") @PositiveOrZero int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(ApplicationConstants.MAX_LIST_PAGE_SIZE) int size) {
+        return documentProcessingService.listDocuments(
+                PageRequest.of(
+                        page,
+                        size,
+                        Sort.by(Sort.Direction.DESC, ApplicationConstants.CREATED_AT_FIELD)));
+    }
+
+    @DeleteMapping(ApplicationConstants.DOCUMENT_BY_ID)
+    public ResponseEntity<Void> deleteDocument(@PathVariable UUID id) {
+        documentDeletionService.delete(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping(ApplicationConstants.DOCUMENT_BY_ID)

@@ -25,6 +25,16 @@ public final class ApplicationConstants {
     public static final int MAX_CHUNK_PAGE_SIZE = 200;
     public static final String CHUNK_ORDER_FIELD = "chunkOrder";
 
+    public static final String COLLECTIONS = "/collections";
+    public static final String COLLECTION_BY_ID = "/{id}";
+    public static final int DEFAULT_LIST_PAGE_SIZE = 20;
+    public static final int MAX_LIST_PAGE_SIZE = 100;
+    public static final String CREATED_AT_FIELD = "createdAt";
+    public static final String NAME_FIELD = "name";
+
+    /** Owner of collections made while login is off, when no one is signed in. */
+    public static final String LOCAL_OWNER = "local";
+
     public static final String METADATA_PAGE_COUNT = "pageCount";
 
     public static final String ACTUATOR_HEALTH = "/actuator/health/**";

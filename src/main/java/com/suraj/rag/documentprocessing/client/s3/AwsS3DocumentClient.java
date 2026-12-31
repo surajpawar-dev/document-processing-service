@@ -2,6 +2,7 @@ package com.suraj.rag.documentprocessing.client.s3;
 
 import com.suraj.rag.documentprocessing.config.ResilienceNames;
 import com.suraj.rag.documentprocessing.exception.DocumentReadException;
+import com.suraj.rag.documentprocessing.exception.StorageException;
 import com.suraj.rag.documentprocessing.platform.aop.Monitored;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -14,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 /**
@@ -54,6 +56,23 @@ public class AwsS3DocumentClient implements S3DocumentClient {
             throw new DocumentReadException("S3 is unavailable, its circuit breaker is open", ex);
         } catch (RuntimeException ex) {
             throw new DocumentReadException("Unable to read document from S3", ex);
+        }
+    }
+
+    @Override
+    public void deleteObject(String bucket, String key) {
+        log.info("Deleting document from S3 bucket={} key={}", bucket, key);
+        Runnable delete =
+                () ->
+                        s3Client.deleteObject(
+                                DeleteObjectRequest.builder().bucket(bucket).key(key).build());
+        try {
+            Retry.decorateRunnable(retry, CircuitBreaker.decorateRunnable(circuitBreaker, delete))
+                    .run();
+        } catch (CallNotPermittedException ex) {
+            throw new StorageException("S3 is unavailable, its circuit breaker is open", ex);
+        } catch (RuntimeException ex) {
+            throw new StorageException("Unable to delete document from S3", ex);
         }
     }
 }

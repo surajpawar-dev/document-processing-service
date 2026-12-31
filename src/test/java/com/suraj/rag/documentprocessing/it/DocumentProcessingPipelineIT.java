@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,7 @@ class DocumentProcessingPipelineIT {
     private static final String UPLOADED_QUEUE = "document-uploaded";
     private static final String READY_QUEUE = "document-ready";
     private static final String EMBEDDED_QUEUE = "embedding-created";
+    private static final String DELETED_QUEUE = "document-deleted";
     private static final Map<String, String> CHECKSUMS = new ConcurrentHashMap<>();
 
     static final PostgreSQLContainer<?> POSTGRES =
@@ -84,6 +86,7 @@ class DocumentProcessingPipelineIT {
         registry.add("app.aws.sqs.document-uploaded-queue-url", () -> queueUrl(UPLOADED_QUEUE));
         registry.add("app.aws.sqs.document-ready-queue-url", () -> queueUrl(READY_QUEUE));
         registry.add("app.aws.sqs.embedding-created-queue-url", () -> queueUrl(EMBEDDED_QUEUE));
+        registry.add("app.aws.sqs.document-deleted-queue-url", () -> queueUrl(DELETED_QUEUE));
         registry.add("app.events.publisher", () -> "sqs");
         registry.add("security.jwt.enabled", () -> "false");
     }
@@ -189,6 +192,74 @@ class DocumentProcessingPipelineIT {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(response.getHeaders().getLocation()).isNotNull();
         awaitStatus(documentId, "READY");
+    }
+
+    @Test
+    void aDeletedDocumentLeavesItsCollectionsTheListTheQueueAndStorage() throws Exception {
+        UUID documentId = UUID.randomUUID();
+        String key = storePdf(documentId, List.of(List.of("Delete me with my chunks.")));
+        processThroughTheApi(documentId, key);
+        awaitStatus(documentId, "READY");
+
+        ResponseEntity<String> created =
+                rest.postForEntity(
+                        "/collections",
+                        Map.of(
+                                "name",
+                                "Delete test " + documentId,
+                                "documentIds",
+                                List.of(documentId)),
+                        String.class);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String collection = created.getHeaders().getLocation().getPath();
+        assertThat(listedIds()).contains(documentId.toString());
+
+        rest.delete("/documents/" + documentId);
+
+        assertThat(rest.getForEntity("/documents/" + documentId, String.class).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(listedIds()).doesNotContain(documentId.toString());
+        assertThat(get(collection).path("documentIds")).isEmpty();
+        assertThat(receive(DELETED_QUEUE, documentId).path("deletedAt").asText()).isNotBlank();
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> {
+                            try (S3Client s3 = s3()) {
+                                assertThat(
+                                                s3.listObjectsV2(
+                                                                request ->
+                                                                        request.bucket(BUCKET)
+                                                                                .prefix(key))
+                                                        .keyCount())
+                                        .isZero();
+                            }
+                        });
+    }
+
+    @Test
+    void collectionsCanBeRenamedAndRemoved() throws Exception {
+        String name = "Rename test " + UUID.randomUUID();
+        ResponseEntity<String> created =
+                rest.postForEntity("/collections", Map.of("name", name), String.class);
+        String path = created.getHeaders().getLocation().getPath();
+
+        ResponseEntity<String> duplicate =
+                rest.postForEntity(
+                        "/collections", Map.of("name", name.toUpperCase()), String.class);
+        assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+
+        rest.put(path, Map.of("name", name + " renamed", "description", "kept"));
+        assertThat(get(path).path("description").asText()).isEqualTo("kept");
+
+        rest.delete(path);
+        assertThat(rest.getForEntity(path, String.class).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    private List<String> listedIds() throws Exception {
+        List<String> ids = new ArrayList<>();
+        get("/documents?size=100").path("content").forEach(d -> ids.add(d.path("id").asText()));
+        return ids;
     }
 
     @Test

@@ -69,4 +69,19 @@ class CallerTest {
         SecurityContextHolder.getContext()
                 .setAuthentication(new JwtAuthenticationToken(jwt.build()));
     }
+
+    @Test
+    void onlyTheOwnerOrAnAdminMayManage() {
+        assertThat(caller.canManage("anyone")).isTrue();
+
+        signIn("user-1", List.of("USER"));
+        assertThat(caller.canManage("user-1")).isTrue();
+        assertThat(caller.canManage("user-2")).isFalse();
+
+        signIn("rag-embedding-service", List.of(Caller.ROLE_SERVICE));
+        assertThat(caller.canManage("rag-embedding-service")).isFalse();
+
+        signIn("admin-1", List.of(Caller.ROLE_ADMIN));
+        assertThat(caller.canManage("user-2")).isTrue();
+    }
 }

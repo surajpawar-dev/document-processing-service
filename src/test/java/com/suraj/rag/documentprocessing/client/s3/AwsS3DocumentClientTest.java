@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.suraj.rag.documentprocessing.exception.DocumentReadException;
+import com.suraj.rag.documentprocessing.exception.StorageException;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.RetryConfig;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
@@ -74,5 +76,37 @@ class AwsS3DocumentClientTest {
                 .isInstanceOf(DocumentReadException.class)
                 .hasMessageContaining("circuit breaker is open");
         verify(s3, times(0)).getObject(any(GetObjectRequest.class));
+    }
+
+    @Test
+    void aDeleteIsRetriedAfterANetworkFailure() {
+        when(s3.deleteObject(any(DeleteObjectRequest.class)))
+                .thenThrow(SdkClientException.create("reset"))
+                .thenReturn(null);
+
+        client(CircuitBreakerRegistry.ofDefaults()).deleteObject("b", "k");
+
+        verify(s3, times(2)).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    @Test
+    void aFailedDeleteIsAStorageError() {
+        when(s3.deleteObject(any(DeleteObjectRequest.class)))
+                .thenThrow(NoSuchKeyException.builder().message("no").build());
+        AwsS3DocumentClient client = client(CircuitBreakerRegistry.ofDefaults());
+
+        assertThatThrownBy(() -> client.deleteObject("b", "k"))
+                .isInstanceOf(StorageException.class);
+    }
+
+    @Test
+    void anOpenCircuitStopsADelete() {
+        CircuitBreakerRegistry breakers = CircuitBreakerRegistry.ofDefaults();
+        AwsS3DocumentClient client = client(breakers);
+        breakers.circuitBreaker("s3").transitionToOpenState();
+
+        assertThatThrownBy(() -> client.deleteObject("b", "k"))
+                .isInstanceOf(StorageException.class)
+                .hasMessageContaining("circuit breaker is open");
     }
 }
