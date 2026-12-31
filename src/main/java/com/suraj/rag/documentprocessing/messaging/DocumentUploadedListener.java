@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.suraj.rag.documentprocessing.dto.DocumentUploadedEvent;
 import com.suraj.rag.documentprocessing.properties.AwsProperties;
 import com.suraj.rag.documentprocessing.service.DocumentProcessingService;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -20,8 +21,14 @@ public class DocumentUploadedListener extends AbstractSqsPoller<DocumentUploaded
             SqsClient sqsClient,
             ObjectMapper objectMapper,
             AwsProperties awsProperties,
+            ObservationRegistry observationRegistry,
             DocumentProcessingService documentProcessingService) {
-        super(sqsClient, objectMapper, awsProperties, DocumentUploadedEvent.class);
+        super(
+                sqsClient,
+                objectMapper,
+                awsProperties,
+                DocumentUploadedEvent.class,
+                observationRegistry);
         this.documentProcessingService = documentProcessingService;
     }
 

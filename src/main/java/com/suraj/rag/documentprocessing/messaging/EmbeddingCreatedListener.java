@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.suraj.rag.documentprocessing.dto.EmbeddingCreatedEvent;
 import com.suraj.rag.documentprocessing.properties.AwsProperties;
 import com.suraj.rag.documentprocessing.service.DocumentProcessingService;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.Locale;
 import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,8 +29,14 @@ public class EmbeddingCreatedListener extends AbstractSqsPoller<EmbeddingCreated
             SqsClient sqsClient,
             ObjectMapper objectMapper,
             AwsProperties awsProperties,
+            ObservationRegistry observationRegistry,
             DocumentProcessingService documentProcessingService) {
-        super(sqsClient, objectMapper, awsProperties, EmbeddingCreatedEvent.class);
+        super(
+                sqsClient,
+                objectMapper,
+                awsProperties,
+                EmbeddingCreatedEvent.class,
+                observationRegistry);
         this.documentProcessingService = documentProcessingService;
     }
 

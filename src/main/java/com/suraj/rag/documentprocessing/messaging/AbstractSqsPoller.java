@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.suraj.rag.documentprocessing.exception.ValidationException;
 import com.suraj.rag.documentprocessing.properties.AwsProperties;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,18 +23,28 @@ import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
  */
 abstract class AbstractSqsPoller<T> {
 
+    /** Name of the timer and span recorded for each message. */
+    static final String OBSERVATION_NAME = "rag.sqs.message";
+
+    static final String QUEUE_TAG = "queue";
+
+    private static final char PATH_SEPARATOR = '/';
+
     private final Logger log = LoggerFactory.getLogger(getClass());
 
     private final SqsClient sqsClient;
     private final ObjectMapper objectMapper;
     private final AwsProperties awsProperties;
     private final Class<T> messageType;
+    private final ObservationRegistry observationRegistry;
 
     AbstractSqsPoller(
             SqsClient sqsClient,
             ObjectMapper objectMapper,
             AwsProperties awsProperties,
-            Class<T> messageType) {
+            Class<T> messageType,
+            ObservationRegistry observationRegistry) {
+        this.observationRegistry = observationRegistry;
         this.sqsClient = sqsClient;
         this.objectMapper = objectMapper;
         this.awsProperties = awsProperties;
@@ -67,6 +79,17 @@ abstract class AbstractSqsPoller<T> {
     }
 
     private void process(String queueUrl, Message message) {
+        // Each message gets its own span and timer, tagged with the queue it came from
+        Observation.createNotStarted(OBSERVATION_NAME, observationRegistry)
+                .lowCardinalityKeyValue(QUEUE_TAG, queueName(queueUrl))
+                .observe(() -> handleAndAcknowledge(queueUrl, message));
+    }
+
+    static String queueName(String queueUrl) {
+        return queueUrl.substring(queueUrl.lastIndexOf(PATH_SEPARATOR) + 1);
+    }
+
+    private void handleAndAcknowledge(String queueUrl, Message message) {
         try {
             handle(objectMapper.readValue(message.body(), messageType));
             delete(queueUrl, message);
