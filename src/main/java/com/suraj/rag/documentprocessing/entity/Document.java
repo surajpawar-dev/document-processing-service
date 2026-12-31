@@ -40,7 +40,7 @@ public class Document extends BaseEntity {
     @Column(nullable = false)
     private String sourceKey;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     private String checksum;
 
     @Enumerated(EnumType.STRING)

@@ -1,9 +1,32 @@
 spring:
+  # Matches the document-processing-db container from the root docker-compose.yml.
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/document_processing?options=-c%20TimeZone=UTC}
+    username: ${DATABASE_USERNAME:document_processing}
+    password: ${DATABASE_PASSWORD:document_processing}
   jpa:
     hibernate:
-      ddl-auto: update
+      # Flyway owns the schema in every profile; Hibernate only checks that it matches.
+      ddl-auto: validate
     show-sql: false
 
 logging:
   level:
     com.suraj.rag.documentprocessing: DEBUG
+
+app:
+  aws:
+    region: ${AWS_REGION:us-east-1}
+    s3:
+      endpoint: ${AWS_S3_ENDPOINT:http://localhost:4566}
+      path-style-access-enabled: ${AWS_S3_PATH_STYLE_ACCESS_ENABLED:true}
+    sqs:
+      endpoint: ${AWS_SQS_ENDPOINT:http://localhost:4566}
+      listener-enabled: ${SQS_LISTENER_ENABLED:true}
+      document-ready-queue-url: ${DOCUMENT_READY_QUEUE_URL:http://localhost:4566/000000000000/document-ready}
+      document-uploaded-queue-url: ${DOCUMENT_UPLOADED_QUEUE_URL:http://localhost:4566/000000000000/document-uploaded}
+      embedding-created-queue-url: ${EMBEDDING_CREATED_QUEUE_URL:http://localhost:4566/000000000000/embedding-created}
+
+server:
+  # Host port when run outside Docker; docker-compose sets SERVER_PORT=8080 inside the container.
+  port: ${SERVER_PORT:8081}

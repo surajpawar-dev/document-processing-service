@@ -6,6 +6,7 @@ import com.suraj.rag.documentprocessing.enums.DocumentProcessingStatus;
 import com.suraj.rag.documentprocessing.service.chunker.TextChunk;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface DocumentStorageService {
@@ -13,6 +14,8 @@ public interface DocumentStorageService {
     Document createDocument(ProcessDocumentRequest request);
 
     Document getDocument(UUID documentId);
+
+    Optional<Document> findDocument(UUID documentId);
 
     Document updateStatus(UUID documentId, DocumentProcessingStatus status, String message);
 

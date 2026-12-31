@@ -18,6 +18,7 @@ import jakarta.transaction.Transactional;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,7 @@ public class JpaDocumentStorageService implements DocumentStorageService {
     public Document createDocument(ProcessDocumentRequest request) {
         try {
             var document = new Document();
+            document.setId(request.documentId());
             document.setFileName(request.fileName());
             document.setContentType(ApplicationConstants.PDF_CONTENT_TYPE);
             document.setSource(DocumentSourceType.S3);
@@ -57,6 +59,11 @@ public class JpaDocumentStorageService implements DocumentStorageService {
         return documentRepository
                 .findById(documentId)
                 .orElseThrow(() -> new DocumentNotFoundException(documentId));
+    }
+
+    @Override
+    public Optional<Document> findDocument(UUID documentId) {
+        return documentId == null ? Optional.empty() : documentRepository.findById(documentId);
     }
 
     @Override
