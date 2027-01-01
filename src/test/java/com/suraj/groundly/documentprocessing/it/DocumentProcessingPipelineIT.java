@@ -150,6 +150,29 @@ class DocumentProcessingPipelineIT {
     }
 
     @Test
+    void aTitleGivenOnUploadIsKeptAfterReading() throws Exception {
+        UUID documentId = UUID.randomUUID();
+        String key = storePdf(documentId, leavePolicy());
+        Map<String, Object> event = new java.util.HashMap<>();
+        event.put("documentId", documentId);
+        event.put("fileName", "leave-policy.pdf");
+        event.put("contentType", "application/pdf");
+        event.put("sizeBytes", 1024);
+        event.put("s3Bucket", BUCKET);
+        event.put("s3Key", key);
+        event.put("checksum", checksum(key));
+        event.put("uploadedAt", Instant.now().toString());
+        event.put("title", "Leave policy 2027");
+
+        send(UPLOADED_QUEUE, event);
+        awaitStatus(documentId, "READY");
+
+        JsonNode metadata = get("/documents/" + documentId).path("metadata");
+        assertThat(metadata.path("title").asText()).isEqualTo("Leave policy 2027");
+        assertThat(metadata.path("pageCount").asInt()).isEqualTo(2);
+    }
+
+    @Test
     void aFailedEmbeddingIsRecordedOnTheDocument() throws Exception {
         UUID documentId = UUID.randomUUID();
         String key = storePdf(documentId, List.of(List.of("A short note about parking.")));

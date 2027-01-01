@@ -56,6 +56,13 @@ public class JpaDocumentStorageService implements DocumentStorageService {
             document.setLanguage(request.language());
             document.setOwnerId(request.ownerId());
             document.setSizeBytes(request.sizeBytes());
+            if (request.title() != null && !request.title().isBlank()) {
+                document.setMetadata(
+                        new HashMap<>(
+                                Map.of(
+                                        ApplicationConstants.METADATA_TITLE,
+                                        request.title().strip())));
+            }
             var saved = documentRepository.save(document);
             addHistory(
                     saved, DocumentProcessingStatus.RECEIVED, ApplicationConstants.STATUS_RECEIVED);
@@ -97,7 +104,16 @@ public class JpaDocumentStorageService implements DocumentStorageService {
         var document = getDocument(documentId);
         document.setPageCount(pageCount);
         if (metadata != null && !metadata.isEmpty()) {
-            document.setMetadata(new HashMap<>(metadata));
+            var merged = new HashMap<>(metadata);
+            // A title the person gave on upload wins over one read from the file.
+            Object given =
+                    document.getMetadata() == null
+                            ? null
+                            : document.getMetadata().get(ApplicationConstants.METADATA_TITLE);
+            if (given != null) {
+                merged.put(ApplicationConstants.METADATA_TITLE, given);
+            }
+            document.setMetadata(merged);
         }
         return documentRepository.save(document);
     }
