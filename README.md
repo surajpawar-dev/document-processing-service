@@ -513,6 +513,50 @@ response; the service sends `X-Accel-Buffering: no` for nginx.
 Errors: `404 LIVE_EVENTS_OFF` when turned off, `429 TOO_MANY_LIVE_STREAMS` when the limits are
 reached.
 
+### Find conflicts between documents
+
+```http
+POST /documents/conflicts
+Content-Type: application/json
+
+{"documentIds": []}
+```
+
+Finds sentences in two different documents that are about the same point but disagree, such as an
+old policy that allows three remote days and a new one that allows five. With no ids (or no body)
+it compares the caller's newest ready documents, up to 50, one version of each; named ids are
+compared only when the caller may read them. Versions of one document are never compared with each
+other, because a new version is expected to change things.
+
+Two sentences are on the same point when they share at least three content words and most of the
+shorter one's words. They disagree when each gives a number the other does not (years are left
+out, and "three" counts as 3) or when one says "not" and the other does not. A page heading joined
+to the first sentence is dropped before comparing.
+
+```json
+{
+  "conflicts": [{
+    "kind": "NUMBERS",
+    "reason": "One says 3, the other says 5.",
+    "older": {"fileName": "remote-work.html", "title": "Remote work guide", "uploadedAt": "2026-03-02T09:00:00Z",
+              "sentence": "Employees may work remotely up to three days a week.", "marks": ["three"], "...": "..."},
+    "newer": {"fileName": "remote-work-2026.html", "sentence": "Employees may work remotely up to five days a week.", "marks": ["five"], "...": "..."},
+    "closeness": 1.0
+  }],
+  "documentsChecked": 5,
+  "sentencesChecked": 15,
+  "limited": false
+}
+```
+
+`marks` are the words of each sentence that differ from the other side, for highlighting. Each side
+also carries `documentId`, `chunkId`, `chunkOrder`, `pageNumber` (when known) and the whole
+`passage`. At most 400 passages are read from each document and 50 conflicts are returned, closest
+first; `limited` says whether any documents or passages were left out. The match is word based, so
+the same rule written in quite different words is not caught.
+
+Errors: `400 VALIDATION_FAILED` for more than 50 ids, `401` without a sign-in.
+
 ## Chunking Strategies
 
 The service currently supports three deterministic chunking strategies.
