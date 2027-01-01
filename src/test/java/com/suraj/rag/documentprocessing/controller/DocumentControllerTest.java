@@ -32,6 +32,7 @@ import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService
 import com.suraj.rag.documentprocessing.service.file.DocumentFile;
 import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
 import com.suraj.rag.documentprocessing.service.usage.DocumentUsageService;
+import com.suraj.rag.documentprocessing.service.version.DocumentVersionService;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -64,6 +65,8 @@ class DocumentControllerTest {
 
     @MockitoBean private DocumentDeletionService deletionService;
 
+    @MockitoBean private DocumentVersionService versionService;
+
     @MockitoBean private DocumentFileService fileService;
 
     @MockitoBean private DocumentAccess documentAccess;
@@ -90,7 +93,8 @@ class DocumentControllerTest {
                 Instant.EPOCH,
                 Instant.EPOCH,
                 0L,
-                "user-1");
+                "user-1",
+                1);
     }
 
     @Test

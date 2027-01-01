@@ -239,6 +239,60 @@ class DocumentProcessingPipelineIT {
     }
 
     @Test
+    void aNewVersionReplacesTheOldOneOnceIndexedAndDeletingRemovesBoth() throws Exception {
+        UUID first = UUID.randomUUID();
+        String firstKey = storePdf(first, List.of(List.of("Version one of the travel policy.")));
+        processThroughTheApi(first, firstKey);
+        awaitStatus(first, "READY");
+        send(EMBEDDED_QUEUE, Map.of("documentId", first, "status", "READY"));
+        awaitStatus(first, "INDEXED");
+        ResponseEntity<String> created =
+                rest.postForEntity(
+                        "/collections",
+                        Map.of("name", "Versions " + first, "documentIds", List.of(first)),
+                        String.class);
+        String collection = created.getHeaders().getLocation().getPath();
+
+        UUID second = UUID.randomUUID();
+        String secondKey = storePdf(second, List.of(List.of("Version two of the travel policy.")));
+        processThroughTheApi(second, secondKey);
+        ResponseEntity<String> linked =
+                rest.postForEntity(
+                        "/documents/" + first + "/versions",
+                        Map.of("documentId", second),
+                        String.class);
+        assertThat(linked.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(listedIds()).contains(second.toString()).doesNotContain(first.toString());
+        awaitStatus(second, "READY");
+        assertThat(get(collection).path("documentIds").toString()).contains(first.toString());
+
+        send(EMBEDDED_QUEUE, Map.of("documentId", second, "status", "READY"));
+        awaitStatus(second, "INDEXED");
+
+        assertThat(receive(DELETED_QUEUE, first).path("documentId").asText())
+                .isEqualTo(first.toString());
+        JsonNode versions = get("/documents/" + first + "/versions");
+        assertThat(versions.get(0).path("versionNumber").asInt()).isEqualTo(2);
+        assertThat(versions.get(0).path("current").asBoolean()).isTrue();
+        assertThat(versions.get(1).path("supersededAt").asText()).isNotBlank();
+        assertThat(get("/documents/" + second).path("versionNumber").asInt()).isEqualTo(2);
+        assertThat(get(collection).path("documentIds").toString())
+                .contains(second.toString())
+                .doesNotContain(first.toString());
+        assertThat(
+                        rest.postForEntity("/documents/" + first + "/reprocess", null, String.class)
+                                .getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        rest.delete("/documents/" + second);
+
+        assertThat(rest.getForEntity("/documents/" + first, String.class).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(rest.getForEntity("/documents/" + second, String.class).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
     void collectionsCanBeRenamedAndRemoved() throws Exception {
         String name = "Rename test " + UUID.randomUUID();
         ResponseEntity<String> created =

@@ -23,4 +23,5 @@ public record DocumentResponse(
         Instant createdAt,
         Instant updatedAt,
         Long version,
-        String ownerId) {}
+        String ownerId,
+        int versionNumber) {}

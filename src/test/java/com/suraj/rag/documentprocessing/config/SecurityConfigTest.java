@@ -21,6 +21,7 @@ import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService;
 import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
 import com.suraj.rag.documentprocessing.service.usage.DocumentUsageService;
+import com.suraj.rag.documentprocessing.service.version.DocumentVersionService;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,8 @@ class SecurityConfigTest {
     @MockitoBean private DocumentProcessingService service;
 
     @MockitoBean private DocumentDeletionService deletionService;
+
+    @MockitoBean private DocumentVersionService versionService;
 
     @MockitoBean private DocumentFileService fileService;
 

@@ -28,7 +28,8 @@ public class DocumentMapper {
                 document.getCreatedAt(),
                 document.getUpdatedAt(),
                 document.getVersion(),
-                document.getOwnerId());
+                document.getOwnerId(),
+                document.getVersionNumber());
     }
 
     public DocumentStatusResponse toStatusResponse(Document document) {

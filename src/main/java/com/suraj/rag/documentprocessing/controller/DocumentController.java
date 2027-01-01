@@ -1,10 +1,12 @@
 package com.suraj.rag.documentprocessing.controller;
 
 import com.suraj.rag.documentprocessing.constants.ApplicationConstants;
+import com.suraj.rag.documentprocessing.dto.AddVersionRequest;
 import com.suraj.rag.documentprocessing.dto.ChunkResponse;
 import com.suraj.rag.documentprocessing.dto.DocumentResponse;
 import com.suraj.rag.documentprocessing.dto.DocumentStatusResponse;
 import com.suraj.rag.documentprocessing.dto.DocumentUsageResponse;
+import com.suraj.rag.documentprocessing.dto.DocumentVersionResponse;
 import com.suraj.rag.documentprocessing.dto.PagedResponse;
 import com.suraj.rag.documentprocessing.dto.ProcessDocumentRequest;
 import com.suraj.rag.documentprocessing.dto.ReadableDocumentsRequest;
@@ -15,11 +17,13 @@ import com.suraj.rag.documentprocessing.service.deletion.DocumentDeletionService
 import com.suraj.rag.documentprocessing.service.file.DocumentFile;
 import com.suraj.rag.documentprocessing.service.file.DocumentFileService;
 import com.suraj.rag.documentprocessing.service.usage.DocumentUsageService;
+import com.suraj.rag.documentprocessing.service.version.DocumentVersionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.InputStreamResource;
@@ -57,6 +61,7 @@ public class DocumentController {
     private final DocumentFileService documentFileService;
     private final DocumentAccess documentAccess;
     private final DocumentUsageService documentUsageService;
+    private final DocumentVersionService documentVersionService;
 
     @PostMapping(ApplicationConstants.PROCESS)
     public ResponseEntity<DocumentResponse> process(
@@ -131,6 +136,19 @@ public class DocumentController {
     @GetMapping(ApplicationConstants.DOCUMENT_USAGE)
     public DocumentUsageResponse usage() {
         return documentUsageService.usage();
+    }
+
+    /** Every version of a document, newest first. */
+    @GetMapping(ApplicationConstants.DOCUMENT_VERSIONS)
+    public List<DocumentVersionResponse> versions(@PathVariable UUID id) {
+        return documentVersionService.versions(id);
+    }
+
+    /** Makes an uploaded document the newest version of this one. */
+    @PostMapping(ApplicationConstants.DOCUMENT_VERSIONS)
+    public List<DocumentVersionResponse> addVersion(
+            @PathVariable UUID id, @Valid @RequestBody AddVersionRequest request) {
+        return documentVersionService.addVersion(id, request.documentId());
     }
 
     @PostMapping(ApplicationConstants.DOCUMENT_REPROCESS)

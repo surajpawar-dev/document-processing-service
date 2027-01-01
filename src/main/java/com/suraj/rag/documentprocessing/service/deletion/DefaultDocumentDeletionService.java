@@ -8,6 +8,7 @@ import com.suraj.rag.documentprocessing.platform.security.Caller;
 import com.suraj.rag.documentprocessing.repository.DocumentRepository;
 import com.suraj.rag.documentprocessing.service.event.DocumentEventPublisher;
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -36,9 +37,24 @@ public class DefaultDocumentDeletionService implements DocumentDeletionService {
                         .findById(documentId)
                         .filter(found -> caller.canManage(found.getOwnerId()))
                         .orElseThrow(() -> new DocumentNotFoundException(documentId));
-        if (document.getProcessingStatus().inProgress()) {
-            throw new DocumentBusyException(documentId);
-        }
+        // Deleting a document deletes every version of it, so no hidden older version is left.
+        List<Document> versions =
+                document.getVersionGroupId() == null
+                        ? List.of(document)
+                        : documentRepository.findByVersionGroupIdOrderByVersionNumberDesc(
+                                document.getVersionGroupId());
+        versions.stream()
+                .filter(version -> version.getProcessingStatus().inProgress())
+                .findFirst()
+                .ifPresent(
+                        busy -> {
+                            throw new DocumentBusyException(busy.getId());
+                        });
+        versions.forEach(this::remove);
+    }
+
+    private void remove(Document document) {
+        UUID documentId = document.getId();
         // Chunks, history and collection links go with it through the database's cascades.
         documentRepository.deleteDocument(documentId);
         eventPublisher.publishDocumentDeleted(

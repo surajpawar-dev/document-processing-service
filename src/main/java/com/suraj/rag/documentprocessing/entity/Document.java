@@ -9,10 +9,12 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -62,6 +64,22 @@ public class Document extends BaseEntity {
 
     @Column(length = 2048)
     private String failureReason;
+
+    /*
+     * The version columns are only changed by the version queries in DocumentRepository, never by
+     * saving the entity, so processing that runs at the same time cannot overwrite them.
+     */
+
+    /** Shared by every version of one document: the first version's id. Empty if never replaced. */
+    @Column(name = "version_group_id", updatable = false)
+    private UUID versionGroupId;
+
+    @Column(name = "version_number", nullable = false, updatable = false)
+    private int versionNumber = 1;
+
+    /** When a newer version became ready and replaced this one in search. */
+    @Column(name = "superseded_at", updatable = false)
+    private Instant supersededAt;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")

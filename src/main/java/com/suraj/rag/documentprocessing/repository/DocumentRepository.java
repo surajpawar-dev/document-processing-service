@@ -1,6 +1,7 @@
 package com.suraj.rag.documentprocessing.repository;
 
 import com.suraj.rag.documentprocessing.entity.Document;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -23,6 +24,47 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
     long storageBytes();
 
     Page<Document> findByOwnerId(String ownerId, Pageable pageable);
+
+    /** The newest version of each of this person's documents. */
+    @Query(
+            "select d from Document d where d.ownerId = :ownerId and not exists (select n.id from"
+                    + " Document n where n.versionGroupId = d.versionGroupId and n.versionNumber >"
+                    + " d.versionNumber)")
+    Page<Document> findLatestByOwnerId(@Param("ownerId") String ownerId, Pageable pageable);
+
+    /** The newest version of every document. */
+    @Query(
+            "select d from Document d where not exists (select n.id from Document n where"
+                    + " n.versionGroupId = d.versionGroupId and n.versionNumber > d.versionNumber)")
+    Page<Document> findLatest(Pageable pageable);
+
+    List<Document> findByVersionGroupIdOrderByVersionNumberDesc(UUID versionGroupId);
+
+    @Modifying(flushAutomatically = true)
+    @Query(
+            "update Document d set d.versionGroupId = :group, d.versionNumber = :number where d.id"
+                    + " = :id")
+    int setVersion(@Param("id") UUID id, @Param("group") UUID group, @Param("number") int number);
+
+    @Modifying(flushAutomatically = true)
+    @Query(
+            "update Document d set d.supersededAt = :at where d.id = :id and d.supersededAt is"
+                    + " null")
+    int markSuperseded(@Param("id") UUID id, @Param("at") java.time.Instant at);
+
+    /** Moves a document's collection links to another document, keeping links it already has. */
+    @Modifying(flushAutomatically = true)
+    @Query(
+            value =
+                    "insert into collection_documents (collection_id, document_id) select"
+                            + " collection_id, :to from collection_documents where document_id ="
+                            + " :from on conflict do nothing",
+            nativeQuery = true)
+    int copyCollectionLinks(@Param("from") UUID from, @Param("to") UUID to);
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from collection_documents where document_id = :id", nativeQuery = true)
+    int removeCollectionLinks(@Param("id") UUID id);
 
     /**
      * Deletes a document in one statement. Its chunks, history and collection links are removed by

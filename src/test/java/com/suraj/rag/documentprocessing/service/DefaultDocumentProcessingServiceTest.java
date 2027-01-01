@@ -21,6 +21,7 @@ import com.suraj.rag.documentprocessing.repository.CollectionRepository;
 import com.suraj.rag.documentprocessing.repository.DocumentRepository;
 import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
+import com.suraj.rag.documentprocessing.service.version.DocumentVersionService;
 import com.suraj.rag.documentprocessing.validation.DocumentRequestValidator;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +43,7 @@ class DefaultDocumentProcessingServiceTest {
     private final DocumentProcessingWorker worker = mock(DocumentProcessingWorker.class);
     private final DocumentRepository documentRepository = mock(DocumentRepository.class);
     private final ChunkRepository chunkRepository = mock(ChunkRepository.class);
+    private final DocumentVersionService versions = mock(DocumentVersionService.class);
     private final DefaultDocumentProcessingService service =
             new DefaultDocumentProcessingService(
                     storageService,
@@ -52,7 +54,8 @@ class DefaultDocumentProcessingServiceTest {
                     worker,
                     new Caller(),
                     new DocumentAccess(
-                            new Caller(), mock(CollectionRepository.class), documentRepository));
+                            new Caller(), mock(CollectionRepository.class), documentRepository),
+                    versions);
 
     @AfterEach
     void signOut() {
@@ -109,6 +112,19 @@ class DefaultDocumentProcessingServiceTest {
 
         verify(storageService)
                 .updateStatus(eq(documentId), eq(DocumentProcessingStatus.INDEXED), any());
+        verify(versions).supersedeOlder(documentId);
+    }
+
+    @Test
+    void anEarlierVersionCannotBeProcessedAgain() {
+        var documentId = UUID.randomUUID();
+        var document = document(documentId, DocumentProcessingStatus.INDEXED);
+        document.setSupersededAt(java.time.Instant.EPOCH);
+        when(storageService.getDocument(documentId)).thenReturn(document);
+
+        assertThatThrownBy(() -> service.reprocess(documentId))
+                .isInstanceOf(com.suraj.rag.documentprocessing.exception.ValidationException.class);
+        verify(worker, never()).processAsync(any(), any());
     }
 
     @Test
@@ -246,7 +262,7 @@ class DefaultDocumentProcessingServiceTest {
         signIn(OWNER, "USER");
         var page = PageRequest.of(0, 20);
         var documentId = UUID.randomUUID();
-        when(documentRepository.findByOwnerId(OWNER, page))
+        when(documentRepository.findLatestByOwnerId(OWNER, page))
                 .thenReturn(
                         new PageImpl<>(
                                 List.of(document(documentId, DocumentProcessingStatus.INDEXED)),
@@ -256,16 +272,16 @@ class DefaultDocumentProcessingServiceTest {
         var listed = service.listDocuments(page);
 
         assertThat(listed.content()).extracting("id").containsExactly(documentId);
-        verify(documentRepository, never()).findAll(page);
+        verify(documentRepository, never()).findLatest(page);
     }
 
     @Test
     void withoutLoginEveryDocumentIsListed() {
         var page = PageRequest.of(0, 20);
-        when(documentRepository.findAll(page)).thenReturn(new PageImpl<>(List.of(), page, 0));
+        when(documentRepository.findLatest(page)).thenReturn(new PageImpl<>(List.of(), page, 0));
 
         assertThat(service.listDocuments(page).totalElements()).isZero();
-        verify(documentRepository, never()).findByOwnerId(any(), any());
+        verify(documentRepository, never()).findLatestByOwnerId(any(), any());
     }
 
     @Test

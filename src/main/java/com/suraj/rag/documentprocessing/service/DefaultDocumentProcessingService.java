@@ -15,6 +15,7 @@ import com.suraj.rag.documentprocessing.repository.ChunkRepository;
 import com.suraj.rag.documentprocessing.repository.DocumentRepository;
 import com.suraj.rag.documentprocessing.service.access.DocumentAccess;
 import com.suraj.rag.documentprocessing.service.storage.DocumentStorageService;
+import com.suraj.rag.documentprocessing.service.version.DocumentVersionService;
 import com.suraj.rag.documentprocessing.validation.DocumentRequestValidator;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,7 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
     private final DocumentProcessingWorker documentProcessingWorker;
     private final Caller caller;
     private final DocumentAccess documentAccess;
+    private final DocumentVersionService documentVersions;
 
     @Override
     public DocumentResponse process(ProcessDocumentRequest submitted) {
@@ -77,8 +79,8 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
     public PagedResponse<DocumentResponse> listDocuments(Pageable pageable) {
         var documents =
                 caller.ownerScope()
-                        .map(owner -> documentRepository.findByOwnerId(owner, pageable))
-                        .orElseGet(() -> documentRepository.findAll(pageable));
+                        .map(owner -> documentRepository.findLatestByOwnerId(owner, pageable))
+                        .orElseGet(() -> documentRepository.findLatest(pageable));
         return PagedResponse.from(documents.map(documentMapper::toResponse));
     }
 
@@ -110,7 +112,7 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
 
     @Override
     public DocumentResponse reprocess(UUID documentId) {
-        visibleDocument(documentId);
+        DocumentVersionService.requireNotSuperseded(visibleDocument(documentId));
         return restart(documentId);
     }
 
@@ -170,6 +172,7 @@ public class DefaultDocumentProcessingService implements DocumentProcessingServi
         storageService.updateStatus(
                 documentId, DocumentProcessingStatus.INDEXED, ApplicationConstants.STATUS_INDEXED);
         log.info("Document indexed documentId={}", documentId);
+        documentVersions.supersedeOlder(documentId);
     }
 
     @Override

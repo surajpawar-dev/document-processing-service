@@ -10,6 +10,7 @@ public final class ApplicationConstants {
     public static final String DOCUMENT_CHUNKS = "/{id}/chunks";
     public static final String DOCUMENT_REPROCESS = "/{id}/reprocess";
     public static final String DOCUMENT_FILE = "/{id}/file";
+    public static final String DOCUMENT_VERSIONS = "/{id}/versions";
 
     public static final String STATUS_RECEIVED = "Document processing request received";
     public static final String STATUS_READING = "Reading source document";
