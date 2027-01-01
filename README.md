@@ -557,6 +557,44 @@ the same rule written in quite different words is not caught.
 
 Errors: `400 VALIDATION_FAILED` for more than 50 ids, `401` without a sign-in.
 
+### What changed between versions
+
+```http
+GET /documents/{id}/changes
+```
+
+Compares a version of a document with the version before it, sentence by sentence.
+
+```json
+{
+  "documentId": "...", "fileName": "remote-work.html", "versionNumber": 2, "uploadedAt": "2027-01-01T10:27:00Z",
+  "previousDocumentId": "...", "previousVersionNumber": 1, "previousUploadedAt": "2026-03-02T09:00:00Z",
+  "ready": true,
+  "summary": "1 sentence changed, 1 added and 1 removed.",
+  "changed": 1, "added": 1, "removed": 1, "unchanged": 1,
+  "changes": [{
+    "kind": "CHANGED",
+    "reason": "Was 3, now 5.",
+    "before": {"sentence": "Employees may work remotely up to three days a week.", "marks": ["three"], "...": "..."},
+    "after":  {"sentence": "Employees may work remotely up to five days a week.", "marks": ["five"], "...": "..."}
+  }],
+  "limited": false
+}
+```
+
+Sentences that read the same (ignoring case, spacing and end marks) count as unchanged. The rest
+are paired when they share at least two content words and most of the shorter one's words; a pair
+is `CHANGED`, a new sentence with no partner is `ADDED` and an old one is `REMOVED`. The reason
+names changed numbers ("Was 3, now 5."), a "not" that appeared or went away, or says "Reworded.".
+`marks` are the words of each side the other lacks, for highlighting. Each side also carries
+`chunkId`, `chunkOrder`, `pageNumber` (when known) and the whole `passage`.
+
+The first version answers `"summary": "This is the first version."` with no previous version. While
+a new version is still being read, `ready` is `false` and no changes are listed. At most 400
+passages of each version and 300 changes are compared; `limited` says when some were left out.
+Errors: `404` when the caller can't read the document, `401` without a sign-in. The previous
+version's id is what the query service needs to find the answers a change affects.
+
 ## Chunking Strategies
 
 The service currently supports three deterministic chunking strategies.

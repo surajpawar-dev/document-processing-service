@@ -119,7 +119,7 @@ public class ConflictFinder {
             String heading = sources.get(s).title();
             for (Passage passage : sources.get(s).passages()) {
                 for (String sentence : TextMatch.sentences(passage.content())) {
-                    String text = withoutHeading(sentence, heading);
+                    String text = TextMatch.withoutHeading(sentence, heading);
                     Set<String> terms = TextMatch.terms(text);
                     if (terms.size() >= MIN_SHARED && seen.add(text)) {
                         sentences.add(new Sentence(s, passage, text, terms));
@@ -128,21 +128,6 @@ public class ConflictFinder {
             }
         }
         return sentences;
-    }
-
-    /**
-     * Drops the document's title from the start of a sentence. Page readers often join a heading to
-     * the first sentence under it, as in "Travel policy Book flights 14 days ahead."
-     */
-    static String withoutHeading(String sentence, String heading) {
-        if (heading == null
-                || sentence.length() <= heading.length() + 1
-                || !sentence.regionMatches(true, 0, heading, 0, heading.length())
-                || !Character.isWhitespace(sentence.charAt(heading.length()))) {
-            return sentence;
-        }
-        String rest = sentence.substring(heading.length()).strip();
-        return Character.isUpperCase(rest.charAt(0)) ? rest : sentence;
     }
 
     /** Later sentences from other sources that share words with this one, and how many. */

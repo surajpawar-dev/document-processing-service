@@ -28,4 +28,17 @@ class TextMatchTest {
         assertThat(TextMatch.sentences("- Claims close after 30 days.\n2. Receipts are kept."))
                 .containsExactly("Claims close after 30 days.", "Receipts are kept.");
     }
+
+    @Test
+    void differingMarksTheWordsTheOtherSentenceLacks() {
+        assertThat(
+                        TextMatch.differing(
+                                "Staff may work three days, not on Fridays.",
+                                "Staff may work five days on Fridays."))
+                .containsExactly("three", "not");
+        assertThat(
+                        TextMatch.differing(
+                                "Travel policy 2027 applies.", "Travel policy 2026 applies."))
+                .isEmpty();
+    }
 }

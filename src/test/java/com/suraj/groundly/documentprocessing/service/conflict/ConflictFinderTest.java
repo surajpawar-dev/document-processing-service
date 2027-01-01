@@ -134,13 +134,17 @@ class ConflictFinderTest {
     @Test
     void aHeadingJoinedToTheFirstSentenceIsDropped() {
         assertThat(
-                        ConflictFinder.withoutHeading(
+                        com.suraj.groundly.documentprocessing.util.TextMatch.withoutHeading(
                                 "Remote work policy 2026 Employees may work remotely.",
                                 "Remote work policy 2026"))
                 .isEqualTo("Employees may work remotely.");
-        assertThat(ConflictFinder.withoutHeading("Travel policy rules apply.", "Travel policy"))
+        assertThat(
+                        com.suraj.groundly.documentprocessing.util.TextMatch.withoutHeading(
+                                "Travel policy rules apply.", "Travel policy"))
                 .isEqualTo("Travel policy rules apply.");
-        assertThat(ConflictFinder.withoutHeading("Flights are booked early.", null))
+        assertThat(
+                        com.suraj.groundly.documentprocessing.util.TextMatch.withoutHeading(
+                                "Flights are booked early.", null))
                 .isEqualTo("Flights are booked early.");
     }
 }

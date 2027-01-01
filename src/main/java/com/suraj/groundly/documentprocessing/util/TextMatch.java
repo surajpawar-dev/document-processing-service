@@ -29,6 +29,8 @@ public final class TextMatch {
     private static final Pattern EMPHASIS = Pattern.compile("[*_`]");
     private static final Pattern NOT_WORD = Pattern.compile("[^\\p{L}\\p{M}\\p{N}]+");
     private static final Pattern WORD = Pattern.compile("[\\p{L}]+");
+    private static final Pattern TOKEN =
+            Pattern.compile("\\d+(?:[.,]\\d+)*|[\\p{L}\\p{M}]+(?:['’][\\p{L}]+)?");
     private static final int YEAR_DIGITS = 4;
     private static final int FIRST_YEAR = 1900;
     private static final int LAST_YEAR = 2100;
@@ -156,6 +158,61 @@ public final class TextMatch {
             }
         }
         return mentions;
+    }
+
+    /**
+     * The words of {@code text} that {@code other} does not have, as written, in reading order:
+     * content words it lacks, numbers it does not state, and "not" or "never" when it does not say
+     * no. Used to mark what changed between two versions of a sentence.
+     */
+    public static List<String> differing(String text, String other) {
+        List<String> marks = new ArrayList<>();
+        if (text == null) {
+            return marks;
+        }
+        Set<String> otherWords = words(other);
+        Set<String> otherNumbers = numbers(other);
+        boolean otherNegated = negated(other);
+        Matcher tokens = TOKEN.matcher(text);
+        while (tokens.find()) {
+            String token = tokens.group();
+            if (differs(token, otherWords, otherNumbers, otherNegated) && !marks.contains(token)) {
+                marks.add(token);
+            }
+        }
+        return marks;
+    }
+
+    private static boolean differs(
+            String token, Set<String> otherWords, Set<String> otherNumbers, boolean otherNegated) {
+        if (DIGITS.matcher(token).matches()) {
+            String value = normal(token);
+            return !year(value) && !otherNumbers.contains(value);
+        }
+        String number = NUMBER_WORDS.get(token.toLowerCase(Locale.ROOT));
+        if (number != null) {
+            return !otherNumbers.contains(number);
+        }
+        if (NEGATION.matcher(token).matches()) {
+            return !otherNegated;
+        }
+        Set<String> word = words(token);
+        return !word.isEmpty() && !otherWords.containsAll(word);
+    }
+
+    /**
+     * Drops the document's title from the start of a sentence. Page readers often join a heading to
+     * the first sentence under it, as in "Travel policy Book flights 14 days ahead."
+     */
+    public static String withoutHeading(String sentence, String heading) {
+        if (heading == null
+                || sentence.length() <= heading.length() + 1
+                || !sentence.regionMatches(true, 0, heading, 0, heading.length())
+                || !Character.isWhitespace(sentence.charAt(heading.length()))) {
+            return sentence;
+        }
+        String rest = sentence.substring(heading.length()).strip();
+        return Character.isUpperCase(rest.charAt(0)) ? rest : sentence;
     }
 
     /** Whether the text says no, not or never. */

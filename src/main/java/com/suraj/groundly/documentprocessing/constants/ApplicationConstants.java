@@ -32,6 +32,7 @@ public final class ApplicationConstants {
     public static final String COLLECTION_SHARES = "/{id}/shares";
     public static final String READABLE_DOCUMENTS = "/readable";
     public static final String DOCUMENT_CONFLICTS = "/conflicts";
+    public static final String DOCUMENT_CHANGES = "/{id}/changes";
     public static final String DOCUMENT_USAGE = "/usage";
     public static final int MAX_COLLECTION_MEMBERS = 50;
     public static final int DEFAULT_LIST_PAGE_SIZE = 20;
