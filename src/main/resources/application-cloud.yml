@@ -14,7 +14,7 @@ spring:
 logging:
   level:
     root: INFO
-    com.suraj.rag.documentprocessing: INFO
+    com.suraj.groundly.documentprocessing: INFO
 
 app:
   aws:

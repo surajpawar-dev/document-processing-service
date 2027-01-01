@@ -1,4 +1,4 @@
-# Runs rag-document-processing-service on its own, with only the infrastructure it needs.
+# Runs groundly-document-processing-service on its own, with only the infrastructure it needs.
 #
 #   docker compose up -d                  LocalStack (S3 + SQS) and PostgreSQL, for running the
 #                                         service from your IDE or ./mvnw with the local profile
@@ -8,7 +8,7 @@
 # message or call POST /documents/process (see README.md). document-ready messages wait on their
 # queue because the embedding service is not running here. Stop the parent platform first: both
 # use the same host ports.
-name: rag-document-processing-service
+name: groundly-document-processing-service
 
 # Spring Boot readiness probe without needing curl in the image.
 x-spring-healthcheck: &spring-healthcheck
@@ -57,7 +57,7 @@ services:
       timeout: 5s
       retries: 10
 
-  rag-document-processing-service:
+  groundly-document-processing-service:
     profiles: ["app"]
     build: .
     depends_on:

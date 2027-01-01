@@ -1,6 +1,6 @@
 spring:
   application:
-    name: rag-document-processing-service
+    name: groundly-document-processing-service
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:local}
     # Every shared environment starts from the cloud profile
@@ -135,12 +135,12 @@ app:
     temporary-directory: ${STORAGE_TEMPORARY_DIRECTORY:${java.io.tmpdir}}
 
 security:
-  # Login. When enabled, API calls need a token from rag-auth-service.
+  # Login. When enabled, API calls need a token from groundly-auth-service.
   jwt:
     enabled: ${SECURITY_JWT_ENABLED:false}
     issuer-uri: ${SECURITY_JWT_ISSUER_URI:http://localhost:8084}
     jwk-set-uri: ${SECURITY_JWT_JWK_SET_URI:}
-    audience: ${SECURITY_JWT_AUDIENCE:rag-platform}
+    audience: ${SECURITY_JWT_AUDIENCE:groundly}
 
 outbox:
   enabled: ${OUTBOX_ENABLED:true}
@@ -186,7 +186,7 @@ resilience4j:
           - software.amazon.awssdk.core.exception.SdkClientException
       sqs:
         retry-exceptions:
-          - com.suraj.rag.documentprocessing.exception.EventPublishException
+          - com.suraj.groundly.documentprocessing.exception.EventPublishException
         ignore-exceptions:
           - com.fasterxml.jackson.core.JsonProcessingException
 

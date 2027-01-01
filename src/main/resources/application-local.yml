@@ -12,7 +12,7 @@ spring:
 
 logging:
   level:
-    com.suraj.rag.documentprocessing: DEBUG
+    com.suraj.groundly.documentprocessing: DEBUG
 
 app:
   aws:

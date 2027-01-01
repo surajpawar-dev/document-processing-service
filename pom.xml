@@ -8,11 +8,11 @@
     <relativePath/>
     <!-- lookup parent from repository -->
   </parent>
-  <groupId>com.suraj.rag</groupId>
-  <artifactId>rag-document-processing-service</artifactId>
+  <groupId>com.suraj.groundly</groupId>
+  <artifactId>groundly-document-processing-service</artifactId>
   <version>0.0.1-SNAPSHOT</version>
-  <name>rag-document-processing-service</name>
-  <description>Enterprise document ingestion and chunk preparation service for RAG pipelines</description>
+  <name>groundly-document-processing-service</name>
+  <description>Document ingestion and chunk preparation service for Groundly</description>
   <url/>
   <licenses>
     <license/>
@@ -45,8 +45,8 @@
     <jacoco.minimum.line>0.80</jacoco.minimum.line>
     <jacoco.minimum.branch>0.65</jacoco.minimum.branch>
     <sonar.maven.version>4.0.0.4121</sonar.maven.version>
-    <sonar.projectKey>rag-document-processing-service</sonar.projectKey>
-    <sonar.projectName>rag-document-processing-service</sonar.projectName>
+    <sonar.projectKey>groundly-document-processing-service</sonar.projectKey>
+    <sonar.projectName>groundly-document-processing-service</sonar.projectName>
     <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
     <sonar.coverage.exclusions>**/*Application.java,**/dto/**,**/config/*Properties.java</sonar.coverage.exclusions>
     <sonar.cpd.exclusions>**/dto/**</sonar.cpd.exclusions>

@@ -15,7 +15,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system app && useradd --system --gid app app
-COPY --from=build /workspace/target/rag-document-processing-service-0.0.1-SNAPSHOT.jar /app/app.jar
+COPY --from=build /workspace/target/groundly-document-processing-service-0.0.1-SNAPSHOT.jar /app/app.jar
 USER app
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "java ${JAVA_OPTS:-} -jar /app/app.jar"]

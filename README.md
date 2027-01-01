@@ -2,7 +2,7 @@
 
 Spring Boot service that turns uploaded documents into clean, retrieval-friendly text chunks. It
 reads each file from S3, extracts its text, cleans it, splits it into chunks, stores the
-document and its chunks in PostgreSQL, and tells `rag-embedding-service` the document is ready.
+document and its chunks in PostgreSQL, and tells `groundly-embedding-service` the document is ready.
 
 It does not create embeddings, store vectors, call an LLM or answer questions.
 
@@ -33,12 +33,12 @@ supported". The older `.doc` format is not supported.
 ## Where it fits
 
 ```text
-rag-upload-service ──► SQS document-uploaded ──► rag-document-processing-service
+groundly-upload-service ──► SQS document-uploaded ──► groundly-document-processing-service
                                                     │  reads the PDF from S3
                                                     │  stores document + chunks in PostgreSQL
-                                                    └─► SQS document-ready ──► rag-embedding-service
+                                                    └─► SQS document-ready ──► groundly-embedding-service
                                                                                   │ (reads chunks over HTTP)
-rag-document-processing-service ◄── SQS embedding-created ◄──────────────────────┘
+groundly-document-processing-service ◄── SQS embedding-created ◄──────────────────────┘
         (status READY → INDEXED)
 ```
 
@@ -84,7 +84,7 @@ create in a real AWS account.
 | SQS queue, consumed | `embedding-created` (+ `-dlq`) | Created by the init script | Create it with a dead-letter queue (below). The embedding service writes it |
 | PostgreSQL 16 database | `document_processing` | The `document-processing-db` container on port 5433 | An empty database and a user that owns it (Amazon RDS or Aurora PostgreSQL). Flyway creates the tables on startup |
 | AWS credentials | none | `test` / `test` (LocalStack accepts anything) | An IAM role on the service (ECS task role, EKS IRSA or EC2 instance profile) |
-| Auth service | `rag-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `rag-auth-service` on an internal address. Login is on by default in dev, sit, uat and prod |
+| Auth service | `groundly-auth-service` | Off locally (`SECURITY_JWT_ENABLED=false`). The parent platform turns it on and runs the auth service on port 8084 | `groundly-auth-service` on an internal address. Login is on by default in dev, sit, uat and prod |
 
 Give each consumed queue a visibility timeout longer than the longest document's processing
 time (the init script uses 300 seconds).
@@ -269,15 +269,15 @@ support. `.env` is git-ignored.
 | `PDF_PASSWORD_PROTECTED_SUPPORTED` | `false` | Password-protected PDFs fail when `false` |
 | `PDF_EXTRACTION_TIMEOUT` | `PT2M` | Time limit for text extraction |
 | `PROCESSING_CORE_POOL_SIZE` / `PROCESSING_MAX_POOL_SIZE` / `PROCESSING_QUEUE_CAPACITY` | `2` / `4` / `100` | Background worker pool |
-| `SECURITY_JWT_ENABLED` | `false` (`true` in dev, sit, uat and prod) | Require a token from `rag-auth-service` on every API call. Health and API docs stay open |
+| `SECURITY_JWT_ENABLED` | `false` (`true` in dev, sit, uat and prod) | Require a token from `groundly-auth-service` on every API call. Health and API docs stay open |
 | `SECURITY_JWT_ISSUER_URI` | `http://localhost:8084` | Expected `iss` claim. Must equal `AUTH_ISSUER` on the auth service |
 | `SECURITY_JWT_JWK_SET_URI` | `<issuer>/.well-known/jwks.json` | Where the public keys are, when the issuer address is not reachable from this service (in Docker, `http://auth-service:8080/.well-known/jwks.json`) |
-| `SECURITY_JWT_AUDIENCE` | `rag-platform` | Expected `aud` claim |
+| `SECURITY_JWT_AUDIENCE` | `groundly` | Expected `aud` claim |
 
 ## Login
 
 With `SECURITY_JWT_ENABLED=true`, every API call needs `Authorization: Bearer <token>` with a
-token signed by `rag-auth-service`. Calls come from the UI and the embedding service (its own service token). Outgoing calls: None. It only checks tokens.
+token signed by `groundly-auth-service`. Calls come from the UI and the embedding service (its own service token). Outgoing calls: None. It only checks tokens.
 
 The service checks the signature against the auth service's public keys (fetched on the first
 request and cached, so startup does not wait for the auth service), the expiry, the issuer and
@@ -286,7 +286,7 @@ the audience. Health checks, metrics and the API docs stay open.
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8084/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"admin@rag.local","password":"admin12345"}' | jq -r .accessToken)
+  -d '{"email":"admin@groundly.local","password":"admin12345"}' | jq -r .accessToken)
 ```
 
 Then add `-H "Authorization: Bearer $TOKEN"` to the requests below. With login off (the local
@@ -586,7 +586,7 @@ Examples:
   `OTLP_TRACING_ENDPOINT` (default `http://localhost:4318/v1/traces`).
   `TRACING_SAMPLING_PROBABILITY` (default `1.0`) sets the share of requests traced.
 - **What is traced:** calls to other services carry the trace on. Health checks, metric scrapes
-  and login checks are left out. Each queue message gets its own span and timer, `rag.sqs.message`, tagged with the queue.
+  and login checks are left out. Each queue message gets its own span and timer, `groundly.sqs.message`, tagged with the queue.
 - **Logs:** each log line shows `[traceId-spanId]`.
 - **Metrics:** Prometheus metrics are at `/actuator/prometheus`, with a latency histogram for
   every endpoint. `documents.live.streams` is the number of open live progress streams.
@@ -642,11 +642,11 @@ PROCESSING_QUEUE_CAPACITY=500
 - Give each queue a dead-letter queue with a redrive policy, and keep queue names per
   environment (for example `document-ready-staging`).
 - Use a managed PostgreSQL with backups and TLS. Flyway applies migrations on startup.
-- `rag-embedding-service` calls `GET /documents/{id}` and `GET /documents/{id}/chunks`, so keep
+- `groundly-embedding-service` calls `GET /documents/{id}` and `GET /documents/{id}/chunks`, so keep
   this service reachable from it on an internal address.
 - **Login:** on by default in dev, sit, uat and prod. Set `SECURITY_JWT_ISSUER_URI` (and
   `SECURITY_JWT_JWK_SET_URI` if the issuer address is not reachable from here) to
-  `rag-auth-service`. Turn it off with `SECURITY_JWT_ENABLED=false` only inside a private
+  `groundly-auth-service`. Turn it off with `SECURITY_JWT_ENABLED=false` only inside a private
   network.
 
 ## Still to do
