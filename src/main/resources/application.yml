@@ -98,6 +98,9 @@ app:
     sqs:
       endpoint: ${AWS_SQS_ENDPOINT:}
       listener-enabled: ${SQS_LISTENER_ENABLED:false}
+      # Each queue's size is published every minute, with its dead-letter queue: <name><suffix>.
+      depth-check-ms: ${SQS_DEPTH_CHECK_MS:60000}
+      dead-letter-suffix: ${SQS_DEAD_LETTER_SUFFIX:-dlq}
       document-ready-queue-url: ${DOCUMENT_READY_QUEUE_URL:}
       document-deleted-queue-url: ${DOCUMENT_DELETED_QUEUE_URL:}
       document-uploaded-queue-url: ${DOCUMENT_UPLOADED_QUEUE_URL:}
