@@ -3,6 +3,10 @@ package com.suraj.groundly.documentprocessing.constants;
 public final class ApplicationConstants {
 
     public static final String DOCUMENTS = "/documents";
+
+    /** The signed-in person's own data, for account download and delete. */
+    public static final String MY_DATA = "/me/data";
+
     public static final String PROCESS = "/process";
     public static final String DOCUMENT_BY_ID = "/{id}";
     public static final String DOCUMENT_STATUS = "/{id}/status";

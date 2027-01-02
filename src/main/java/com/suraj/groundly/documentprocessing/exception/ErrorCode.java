@@ -17,7 +17,8 @@ public enum ErrorCode implements ApiErrorCode {
     COLLECTION_READ_ONLY(HttpStatus.FORBIDDEN, "This collection is shared with you to read only"),
     COLLECTION_NAME_TAKEN(HttpStatus.CONFLICT, "A collection with this name already exists"),
     LIVE_EVENTS_OFF(HttpStatus.NOT_FOUND, "Live progress is turned off"),
-    TOO_MANY_LIVE_STREAMS(HttpStatus.TOO_MANY_REQUESTS, "Too many live progress streams are open");
+    TOO_MANY_LIVE_STREAMS(HttpStatus.TOO_MANY_REQUESTS, "Too many live progress streams are open"),
+    SIGN_IN_REQUIRED(HttpStatus.FORBIDDEN, "Sign in as yourself to manage your data");
 
     private final HttpStatus status;
     private final String title;

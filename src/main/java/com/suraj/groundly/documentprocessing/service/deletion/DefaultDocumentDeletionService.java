@@ -53,6 +53,26 @@ public class DefaultDocumentDeletionService implements DocumentDeletionService {
         versions.forEach(this::remove);
     }
 
+    @Override
+    @Transactional
+    public int deleteAllOwnedBy(String ownerId) {
+        List<Document> owned = documentRepository.findAllByOwnerIdOrderByCreatedAtAsc(ownerId);
+        int busy = 0;
+        for (Document document : owned) {
+            if (document.getProcessingStatus().inProgress()) {
+                busy++;
+            } else {
+                remove(document);
+            }
+        }
+        log.info(
+                "Deleted the documents of owner={} deleted={} stillProcessing={}",
+                ownerId,
+                owned.size() - busy,
+                busy);
+        return busy;
+    }
+
     private void remove(Document document) {
         UUID documentId = document.getId();
         // Chunks, history and collection links go with it through the database's cascades.

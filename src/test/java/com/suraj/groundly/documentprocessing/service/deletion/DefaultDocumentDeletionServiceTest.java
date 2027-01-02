@@ -66,6 +66,22 @@ class DefaultDocumentDeletionServiceTest {
     }
 
     @Test
+    void deletingEverythingAnOwnerHasLeavesDocumentsThatAreStillProcessing() {
+        Document ready = document(DocumentProcessingStatus.READY);
+        Document busy = document(DocumentProcessingStatus.CHUNKING);
+        when(repository.findAllByOwnerIdOrderByCreatedAtAsc(OWNER))
+                .thenReturn(List.of(ready, busy));
+
+        int left = service.deleteAllOwnedBy(OWNER);
+
+        assertThat(left).isEqualTo(1);
+        verify(repository).deleteDocument(ready.getId());
+        verify(repository, never()).deleteDocument(busy.getId());
+        verify(publisher)
+                .publishDocumentDeleted(new DocumentDeletedEvent(ready.getId(), OWNER, NOW));
+    }
+
+    @Test
     void someoneElsesDocumentIsNotFound() {
         signIn("user-2", "USER");
         UUID id = stored(DocumentProcessingStatus.READY, OWNER);
@@ -102,6 +118,16 @@ class DefaultDocumentDeletionServiceTest {
 
         verify(repository).deleteDocument(id);
         assertThat(DocumentProcessingStatus.FAILED.inProgress()).isFalse();
+    }
+
+    private static Document document(DocumentProcessingStatus status) {
+        Document document = new Document();
+        document.setId(UUID.randomUUID());
+        document.setOwnerId(OWNER);
+        document.setProcessingStatus(status);
+        document.setSourceBucket("docs");
+        document.setSourceKey("key.pdf");
+        return document;
     }
 
     private UUID stored(DocumentProcessingStatus status, String owner) {

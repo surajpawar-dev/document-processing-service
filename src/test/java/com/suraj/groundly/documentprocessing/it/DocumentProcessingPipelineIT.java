@@ -5,6 +5,8 @@ import static org.awaitility.Awaitility.await;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.suraj.groundly.documentprocessing.repository.CollectionRepository;
+import com.suraj.groundly.documentprocessing.repository.DocumentRepository;
 import java.io.ByteArrayOutputStream;
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -25,10 +27,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -93,6 +97,9 @@ class DocumentProcessingPipelineIT {
 
     @Autowired private TestRestTemplate rest;
     @Autowired private ObjectMapper mapper;
+    @Autowired private CollectionRepository collectionRepository;
+    @Autowired private DocumentRepository documentRepository;
+    @Autowired private TransactionTemplate transactions;
 
     @BeforeAll
     static void createBucket() {
@@ -339,6 +346,38 @@ class DocumentProcessingPipelineIT {
         List<String> ids = new ArrayList<>();
         get("/documents?size=100").path("content").forEach(d -> ids.add(d.path("id").asText()));
         return ids;
+    }
+
+    @Test
+    void myDataNeedsAPersonsOwnSignInAndItsQueriesRunOnPostgres() throws Exception {
+        assertThat(rest.getForEntity("/me/data", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(rest.exchange("/me/data", HttpMethod.DELETE, null, String.class).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        String name = "Shared " + UUID.randomUUID();
+        ResponseEntity<String> created =
+                rest.postForEntity("/collections", Map.of("name", name), String.class);
+        String collection = created.getHeaders().getLocation().getPath();
+        // Sharing through the API needs a signed-in owner, and this test runs with login off.
+        var stored =
+                collectionRepository
+                        .findById(
+                                UUID.fromString(
+                                        collection.substring(collection.lastIndexOf('/') + 1)))
+                        .orElseThrow();
+        stored.getSharedWith().add("leaving@example.com");
+        collectionRepository.save(stored);
+        assertThat(get(collection).path("sharedWith").toString()).contains("leaving@example.com");
+
+        Integer removed =
+                transactions.execute(
+                        status ->
+                                collectionRepository.removeMemberEverywhere("leaving@example.com"));
+
+        assertThat(removed).isEqualTo(1);
+        assertThat(get(collection).path("sharedWith")).isEmpty();
+        assertThat(documentRepository.findAllByOwnerIdOrderByCreatedAtAsc("nobody")).isEmpty();
     }
 
     @Test

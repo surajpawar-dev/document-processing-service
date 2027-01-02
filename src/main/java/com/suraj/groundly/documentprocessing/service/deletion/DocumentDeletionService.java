@@ -14,4 +14,12 @@ public interface DocumentDeletionService {
      *     being processed
      */
     void delete(UUID documentId);
+
+    /**
+     * Deletes every document the person owns that is not being processed right now, with its
+     * versions, passages, vectors and file.
+     *
+     * @return how many documents are still being processed and were left for a later try
+     */
+    int deleteAllOwnedBy(String ownerId);
 }

@@ -29,6 +29,12 @@ public class Caller {
         return token().map(token -> token.getToken().getSubject());
     }
 
+    /** The signed-in person's id, only when a person (not another service) is calling. */
+    public Optional<String> personId() {
+        return token().filter(token -> !roles(token).contains(ROLE_SERVICE))
+                .map(token -> token.getToken().getSubject());
+    }
+
     /**
      * The signed-in person's email in lower case, used to find what teammates shared with them.
      * Empty for other services and while login is off.

@@ -8,12 +8,20 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CollectionRepository extends JpaRepository<DocumentCollection, UUID> {
 
     Page<DocumentCollection> findByOwnerId(String ownerId, Pageable pageable);
+
+    List<DocumentCollection> findAllByOwnerId(String ownerId);
+
+    /** Takes the person off every collection that others shared with them. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "delete from collection_shares where member_email = :email", nativeQuery = true)
+    int removeMemberEverywhere(@Param("email") String email);
 
     Optional<DocumentCollection> findByIdAndOwnerId(UUID id, String ownerId);
 

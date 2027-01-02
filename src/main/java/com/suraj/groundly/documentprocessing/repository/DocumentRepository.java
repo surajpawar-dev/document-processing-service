@@ -17,6 +17,9 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
 
     long countByOwnerId(String ownerId);
 
+    /** Every document the person owns, older versions included, oldest first. */
+    List<Document> findAllByOwnerIdOrderByCreatedAtAsc(String ownerId);
+
     @Query("select coalesce(sum(d.sizeBytes), 0) from Document d where d.ownerId = :ownerId")
     long storageBytes(@Param("ownerId") String ownerId);
 

@@ -605,6 +605,32 @@ passages of each version and 300 changes are compared; `limited` says when some 
 Errors: `404` when the caller can't read the document, `401` without a sign-in. The previous
 version's id is what the query service needs to find the answers a change affects.
 
+### Download or delete your own data
+
+Used when someone downloads or deletes their account. Both need the person's own sign-in; a
+service token, an admin acting for someone else, or a call with login off gets
+`403 SIGN_IN_REQUIRED`.
+
+```http
+GET /me/data
+DELETE /me/data
+```
+
+`GET` returns the details of every document they own (name, type, size, status, pages, passages,
+version, date) and their collections with who each is shared with. The files themselves come from
+`GET /documents/{id}/file`.
+
+`DELETE` removes their collections (and the shares on them), takes them off collections others
+shared with them, and deletes their documents with every version, passage, vector and stored
+file, exactly as deleting each document would. Documents still being processed are left, so the
+answer says how many:
+
+```json
+{ "stillProcessing": 0, "done": true }
+```
+
+When `done` is false, call it again once they finish. Calling it again is always safe.
+
 ## Chunking Strategies
 
 The service currently supports three deterministic chunking strategies.
