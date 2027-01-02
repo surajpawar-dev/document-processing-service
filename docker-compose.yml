@@ -25,7 +25,7 @@ x-spring-healthcheck: &spring-healthcheck
 
 services:
   localstack:
-    image: localstack/localstack:3
+    image: localstack/localstack:3.8.1
     environment:
       SERVICES: s3,sqs
       AWS_DEFAULT_REGION: us-east-1
@@ -42,7 +42,7 @@ services:
       retries: 30
 
   document-processing-db:
-    image: postgres:16
+    image: postgres:16.16
     environment:
       POSTGRES_DB: document_processing
       POSTGRES_USER: document_processing
